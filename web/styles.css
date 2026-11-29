@@ -1823,6 +1823,7 @@ body {
 
 .toast.success { border-color: #22c55e; }
 .toast.error { border-color: #ef4444; }
+.toast.fade-out { opacity: 0; transition: opacity 0.3s ease; }
 
 .promo-buttons-container {
     display: flex;
@@ -3552,11 +3553,14 @@ body.is-android .android-only-widget {
     box-sizing: border-box;
 }
 
-body.is-android .pc-only-widget {
+.is-android .pc-only-widget,
+.is-mobile .pc-only-widget,
+body.is-android .pc-only-widget,
+body.is-mobile .pc-only-widget {
     display: none !important;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
     .pc-only-widget {
         display: none !important;
     }

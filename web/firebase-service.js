@@ -21,8 +21,6 @@ let fbApp = null;
 let fbAuth = null;
 let fbDb = null;
 let fbAnalytics = null;
-let fbPhoneConfirmationResult = null;
-let fbRecaptchaVerifier = null;
 let isFirebaseReady = false;
 
 /**
@@ -45,14 +43,6 @@ function formatFirebaseAuthError(err) {
             return 'Please enter a valid email address.';
         case 'auth/weak-password':
             return 'Password is too weak. Please use at least 6 characters.';
-        case 'auth/invalid-phone-number':
-            return 'Invalid phone number format. Include country code (e.g. +919823955519).';
-        case 'auth/invalid-verification-code':
-            return 'Incorrect SMS OTP code. Please check the code in your Messages app.';
-        case 'auth/code-expired':
-            return 'SMS OTP code expired. Please request a new OTP.';
-        case 'auth/missing-verification-code':
-            return 'Please enter the 6-digit SMS OTP code.';
         case 'auth/too-many-requests':
             return 'Too many attempts. Please wait a few minutes and try again.';
         case 'auth/network-request-failed':
@@ -63,14 +53,12 @@ function formatFirebaseAuthError(err) {
             return 'Firebase Authentication provider is not configured/enabled in Firebase Console (project: electrokingnew).';
         case 'auth/operation-not-allowed':
             return 'This sign-in provider is disabled in Firebase Console → Authentication → Sign-in method.';
-        case 'auth/billing-not-enabled':
-            return 'Firebase Phone SMS OTP requires Blaze billing or configured test phone numbers in Firebase Console.';
         case 'auth/popup-blocked':
             return 'Sign-in popup was blocked by your browser. Redirecting to Google...';
         case 'auth/popup-closed-by-user':
             return 'Google Sign-In popup was closed before completing sign-in.';
         case 'auth/credential-already-in-use':
-            return 'This phone number or credential is already linked to another account.';
+            return 'This email or credential is already linked to another account.';
         default:
             return err.message || 'Authentication failed. Please try again.';
     }
@@ -128,7 +116,7 @@ function buildNewProfileData(uid, baseInfo, guestSnapshot = null) {
         avatar: g.avatar || '👑',
         avatarUrl: baseInfo.avatarUrl || g.avatarUrl || '',
         rating: g.rating && g.rating !== 1200 ? g.rating : 1200,
-        points: Math.max(250, g.points || 0),
+        points: g.points || 0,
         matches: g.matches || 0,
         wins: g.wins || 0,
         losses: g.losses || 0,
@@ -147,11 +135,9 @@ function buildNewProfileData(uid, baseInfo, guestSnapshot = null) {
 // =========================================================
 
 /**
- * Register a new user with Email, Password, Display Name, and Unique User ID.
- * If user already signed in via Phone OTP during registration, links Email+Password
- * to that exact same Firebase UID instead of creating a duplicate account.
+ * Register a new user with Email (any provider), Password, Display Name, and Unique User ID.
  */
-async function fbRegisterWithEmail(email, password, displayName, userId, phone = '', phoneVerified = false, guestSnapshot = null) {
+async function fbRegisterWithEmail(email, password, displayName, userId, guestSnapshot = null) {
     if (!isFirebaseReady || !fbAuth) {
         throw new Error('Firebase Auth service is offline or initializing.');
     }
@@ -169,16 +155,9 @@ async function fbRegisterWithEmail(email, password, displayName, userId, phone =
         }
     }
 
-    let user = null;
-    // 2. If user just verified their phone via Firebase Phone Auth, link Email+Password to the SAME UID!
-    if (fbAuth.currentUser && fbAuth.currentUser.phoneNumber && !fbAuth.currentUser.email) {
-        const emailCred = firebase.auth.EmailAuthProvider.credential(email, password);
-        const linkedCred = await fbAuth.currentUser.linkWithCredential(emailCred);
-        user = linkedCred.user;
-    } else {
-        const userCredential = await fbAuth.createUserWithEmailAndPassword(email, password);
-        user = userCredential.user;
-    }
+    // 2. Create Email+Password account (supports Gmail, Outlook, Hotmail, Live, Yahoo, or any provider)
+    const userCredential = await fbAuth.createUserWithEmailAndPassword(email, password);
+    const user = userCredential.user;
 
     // 3. Update Firebase Auth Profile
     await user.updateProfile({ displayName: displayName });
@@ -196,9 +175,7 @@ async function fbRegisterWithEmail(email, password, displayName, userId, phone =
         userId: cleanUserId,
         showName: displayName,
         email: email,
-        emailVerified: user.emailVerified,
-        phone: user.phoneNumber || phone || '',
-        phoneVerified: !!(user.phoneNumber || phoneVerified)
+        emailVerified: user.emailVerified
     }, guestSnapshot);
 
     if (fbDb) {
@@ -206,7 +183,6 @@ async function fbRegisterWithEmail(email, password, displayName, userId, phone =
         await fbDb.collection('usernames').doc(cleanUserId).set({
             uid: user.uid,
             email: email.toLowerCase(),
-            phone: user.phoneNumber || phone || '',
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
     }
@@ -271,7 +247,7 @@ async function fbLoginWithUserId(userId, password) {
     }
     const data = usernameDoc.data();
     if (!data || !data.email) {
-        throw new Error('This User ID uses Phone or Google login. Please sign in with your Phone Number or Google.');
+        throw new Error('This User ID uses Google login. Please sign in with Google.');
     }
     return await fbLoginWithEmail(data.email, password);
 }
@@ -293,90 +269,35 @@ async function fbSendPasswordReset(email) {
  */
 async function fbResendEmailVerification() {
     if (!isFirebaseReady || !fbAuth || !fbAuth.currentUser) {
-        throw new Error('No active user logged in.');
+        throw new Error('Please log in with your email account first.');
     }
     await fbAuth.currentUser.sendEmailVerification();
     return true;
 }
 
 /**
- * Send Real SMS OTP to a phone number using Firebase Phone Auth & RecaptchaVerifier
+ * Reload current Firebase user to check if email verification link was clicked
  */
-async function fbSendPhoneOtp(phoneNumber, containerId = 'recaptcha-container') {
-    if (!isFirebaseReady || !fbAuth) {
-        throw new Error('Firebase Auth is offline.');
+async function fbRefreshEmailVerification() {
+    if (!isFirebaseReady || !fbAuth || !fbAuth.currentUser) return false;
+    await fbAuth.currentUser.reload();
+    const verified = !!fbAuth.currentUser.emailVerified;
+    if (verified && fbDb) {
+        await fbDb.collection('users').doc(fbAuth.currentUser.uid).update({ emailVerified: true }).catch(() => {});
     }
-
-    // Normalize E.164 format
-    let formattedPhone = phoneNumber.trim().replace(/[\s\-()]/g, '');
-    if (!formattedPhone.startsWith('+')) {
-        formattedPhone = '+' + formattedPhone;
-    }
-
-    if (fbRecaptchaVerifier) {
-        try { fbRecaptchaVerifier.clear(); } catch (e) {}
-        fbRecaptchaVerifier = null;
-    }
-
-    fbRecaptchaVerifier = new firebase.auth.RecaptchaVerifier(containerId, {
-        size: 'invisible',
-        callback: function() {
-            console.log('Recaptcha resolved successfully for SMS OTP.');
-        },
-        'expired-callback': function() {
-            console.warn('Recaptcha expired. Please try sending OTP again.');
-        }
-    });
-    await fbRecaptchaVerifier.render();
-
-    fbPhoneConfirmationResult = await fbAuth.signInWithPhoneNumber(formattedPhone, fbRecaptchaVerifier);
-    console.log('📲 Real SMS OTP dispatched to ' + formattedPhone);
-    fbLogEvent('phone_otp_sent', { phone: formattedPhone });
-    return fbPhoneConfirmationResult;
+    return verified;
 }
 
 /**
- * Verify Real SMS OTP Code received on phone and load/merge Firestore profile
+ * Sign into Firebase Auth using a native Android Google ID token so Firestore sync works on Android too
  */
-async function fbVerifyPhoneOtp(otpCode, guestSnapshot = null) {
-    if (!fbPhoneConfirmationResult) {
-        throw new Error('No SMS verification in progress. Please request an SMS code first.');
-    }
-
-    const userCredential = await fbPhoneConfirmationResult.confirm(otpCode);
-    const user = userCredential.user;
-    let profileData = null;
-
-    if (fbDb && user) {
-        const userRef = fbDb.collection('users').doc(user.uid);
-        const doc = await userRef.get();
-        if (doc.exists) {
-            profileData = doc.data();
-            if (!profileData.phoneVerified) {
-                profileData.phoneVerified = true;
-                profileData.phone = user.phoneNumber || profileData.phone || '';
-                await userRef.set({
-                    phone: profileData.phone,
-                    phoneVerified: true,
-                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                }, { merge: true });
-            }
-        } else {
-            const digits = (user.phoneNumber || '').replace(/\D/g, '').slice(-6) || 'player';
-            profileData = buildNewProfileData(user.uid, {
-                userId: 'player_' + digits,
-                showName: (guestSnapshot && guestSnapshot.name && guestSnapshot.name !== 'Guest Player') ? guestSnapshot.name : 'Electro Player',
-                email: user.email || '',
-                emailVerified: !!user.emailVerified,
-                phone: user.phoneNumber || '',
-                phoneVerified: true
-            }, guestSnapshot);
-            await userRef.set(profileData, { merge: true });
-        }
-    }
-
-    fbLogEvent('phone_otp_verified', { uid: user.uid });
-    return { user, profileData };
+async function fbSignInWithGoogleIdToken(idToken, guestSnapshot = null) {
+    if (!isFirebaseReady || !fbAuth || !idToken) return null;
+    const cred = firebase.auth.GoogleAuthProvider.credential(idToken);
+    const result = await fbAuth.signInWithCredential(cred);
+    const profileData = await syncGoogleUserToFirestore(result.user, guestSnapshot);
+    fbLogEvent('login', { method: 'google_android' });
+    return { user: result.user, profileData };
 }
 
 /**

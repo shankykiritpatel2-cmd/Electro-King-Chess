@@ -2461,7 +2461,9 @@ function renderCurrentPuzzle() {
                 const pzMove = pzLegalMoves.find(m => m.r === r && m.c === c);
                 if (pzMove) {
                     const isCap = pzBoard[r][c] !== null || pzMove.isEnPassant;
-                    sq.classList.add(isCap ? 'legal-capture' : 'legal-move');
+                    const indicator = document.createElement('div');
+                    indicator.className = isCap ? 'capture-ring' : 'move-dest-dot';
+                    sq.appendChild(indicator);
                 }
                 
                 const piece = pzBoard[r][c];
@@ -2675,10 +2677,10 @@ function renderSettingsUI() {
     const accUserId = document.getElementById('settings-acc-userid');
     const accShowName = document.getElementById('settings-acc-showname');
     const accEmail = document.getElementById('settings-acc-email');
-    const accPhone = document.getElementById('settings-acc-phone');
     const accJoined = document.getElementById('settings-acc-joined');
     const emailBadge = document.getElementById('settings-acc-email-badge');
-    const phoneBadge = document.getElementById('settings-acc-phone-badge');
+    const resendEmailBtn = document.getElementById('settings-resend-email-btn');
+    const refreshEmailBtn = document.getElementById('settings-refresh-email-btn');
     const syncStatus = document.getElementById('settings-acc-sync-status');
 
     if (accUserId) accUserId.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Guest (Not Linked)';
@@ -2691,14 +2693,9 @@ function renderSettingsUI() {
         emailBadge.textContent = playerProfile.emailVerified ? '✅ Verified' : '⚠️ Unverified';
         emailBadge.className = playerProfile.emailVerified ? 'badge-verified' : 'auth-status-badge unverified';
     }
-
-    if (accPhone) {
-        accPhone.textContent = playerProfile.phone || 'No phone linked';
-    }
-    if (phoneBadge) {
-        phoneBadge.textContent = playerProfile.phoneVerified ? '✅ Verified' : '⚠️ Unverified';
-        phoneBadge.className = playerProfile.phoneVerified ? 'badge-verified' : 'auth-status-badge unverified';
-    }
+    const showEmailActions = !!(playerProfile.userId && playerProfile.email && !playerProfile.emailVerified);
+    if (resendEmailBtn) resendEmailBtn.classList.toggle('hidden', !showEmailActions);
+    if (refreshEmailBtn) refreshEmailBtn.classList.toggle('hidden', !showEmailActions);
 
     if (accJoined) accJoined.textContent = playerProfile.joinedDate || 'Today';
     if (syncStatus) {
@@ -3399,7 +3396,7 @@ function setupEventListeners() {
             if (feedbackEl) {
                 feedbackEl.innerHTML = `<span style="color:var(--yellow);">💡 Hint ${idx + 1}/${hintsArr.length}: ${hintMsg}</span>`;
             }
-            showToast(`💡 Hint ${idx + 1}: ${hintMsg}`, 'info', 8000);
+            showToast(`💡 Hint ${idx + 1}: ${hintMsg}`, 'info', 12000);
             if (pzHintLevel < hintsArr.length - 1) pzHintLevel++;
             audio.powerup();
         });
@@ -3425,8 +3422,6 @@ function setupEventListeners() {
     // =========================================================
     const authModal = document.getElementById('auth-modal');
     const authClose = document.getElementById('auth-close-btn');
-    const authOtpAlert = document.getElementById('auth-otp-alert');
-    const authOtpAlertText = document.getElementById('auth-otp-alert-text');
 
     const regUserIdInput = document.getElementById('reg-userid-input');
     const regUserIdStatus = document.getElementById('reg-userid-status');
@@ -3435,16 +3430,6 @@ function setupEventListeners() {
     const regEmailInput = document.getElementById('reg-email-input');
     const regEmailStatus = document.getElementById('reg-email-status');
     const regEmailSendOtpBtn = document.getElementById('reg-email-send-otp-btn');
-    const regEmailOtpBox = document.getElementById('reg-email-otp-box');
-    const regEmailOtpInput = document.getElementById('reg-email-otp-input');
-    const regEmailVerifyBtn = document.getElementById('reg-email-verify-btn');
-
-    const regPhoneInput = document.getElementById('reg-phone-input');
-    const regPhoneStatus = document.getElementById('reg-phone-status');
-    const regPhoneSendOtpBtn = document.getElementById('reg-phone-send-otp-btn');
-    const regPhoneOtpBox = document.getElementById('reg-phone-otp-box');
-    const regPhoneOtpInput = document.getElementById('reg-phone-otp-input');
-    const regPhoneVerifyBtn = document.getElementById('reg-phone-verify-btn');
     const regSubmitBtn = document.getElementById('reg-submit-btn');
 
     const loginIdInput = document.getElementById('login-id-input');
@@ -3453,10 +3438,7 @@ function setupEventListeners() {
     const loginImportKeyBtn = document.getElementById('login-import-key-btn');
     const guestContinueBtn = document.getElementById('guest-continue-btn');
 
-    let genEmailOtp = null;
-    let genPhoneOtp = null;
     let isEmailVerified = false;
-    let isPhoneVerified = false;
 
     // Auth Navigation Tab Switching
     document.querySelectorAll('.auth-tab-btn').forEach(btn => {
@@ -3535,30 +3517,38 @@ function setupEventListeners() {
     }
 
     // Native Android Google Sign-In Callbacks (invoked by MainActivity.java)
-    window.onGoogleSignInSuccess = function(name, email, photoUrl) {
+    window.onGoogleSignInSuccess = async function(name, email, photoUrl, idToken) {
         const guestSnap = getGuestProgressSnapshot();
-        const baseId = (email ? email.split('@')[0] : 'player').toLowerCase().replace(/[^a-z0-9_]/g, '');
+        let syncedProfile = null;
+        if (idToken && typeof fbSignInWithGoogleIdToken === 'function' && isFirebaseReady) {
+            try {
+                const fbRes = await fbSignInWithGoogleIdToken(idToken, guestSnap);
+                if (fbRes && fbRes.profileData) syncedProfile = fbRes.profileData;
+            } catch (syncErr) {
+                console.warn('Android Firebase Google credential sync warning:', syncErr);
+            }
+        }
+        const p = syncedProfile || {};
+        const baseId = (p.userId || (email ? email.split('@')[0] : 'player')).toLowerCase().replace(/[^a-z0-9_]/g, '');
         const googleAccount = {
             userId: baseId,
-            showName: name || 'Electro Player',
-            email: email || '',
+            showName: p.showName || name || 'Electro Player',
+            email: p.email || email || '',
             emailVerified: true,
-            phone: '',
-            phoneVerified: false,
-            joinedDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-            joinedTimestamp: Date.now(),
-            avatar: (guestSnap && guestSnap.avatar) || '👑',
-            avatarUrl: photoUrl || '',
-            rating: (guestSnap && guestSnap.rating) || 1200,
-            points: (guestSnap && guestSnap.points) || 0,
-            matches: (guestSnap && guestSnap.matches) || 0,
-            wins: (guestSnap && guestSnap.wins) || 0,
-            losses: (guestSnap && guestSnap.losses) || 0,
-            draws: (guestSnap && guestSnap.draws) || 0,
-            currentStreak: (guestSnap && guestSnap.currentStreak) || 0,
-            bestStreak: (guestSnap && guestSnap.bestStreak) || 0,
-            puzzles: (guestSnap && guestSnap.puzzles) || 0,
-            botRecords: (guestSnap && guestSnap.botRecords) || { 1:{w:0,l:0,d:0}, 2:{w:0,l:0,d:0}, 3:{w:0,l:0,d:0}, 4:{w:0,l:0,d:0} }
+            joinedDate: p.joinedDate || new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+            joinedTimestamp: p.joinedTimestamp || Date.now(),
+            avatar: p.avatar || (guestSnap && guestSnap.avatar) || '👑',
+            avatarUrl: photoUrl || p.avatarUrl || '',
+            rating: p.rating || (guestSnap && guestSnap.rating) || 1200,
+            points: p.points !== undefined ? p.points : ((guestSnap && guestSnap.points) || 0),
+            matches: p.matches !== undefined ? p.matches : ((guestSnap && guestSnap.matches) || 0),
+            wins: p.wins !== undefined ? p.wins : ((guestSnap && guestSnap.wins) || 0),
+            losses: p.losses !== undefined ? p.losses : ((guestSnap && guestSnap.losses) || 0),
+            draws: p.draws !== undefined ? p.draws : ((guestSnap && guestSnap.draws) || 0),
+            currentStreak: p.currentStreak !== undefined ? p.currentStreak : ((guestSnap && guestSnap.currentStreak) || 0),
+            bestStreak: p.bestStreak !== undefined ? p.bestStreak : ((guestSnap && guestSnap.bestStreak) || 0),
+            puzzles: p.puzzles !== undefined ? p.puzzles : ((guestSnap && guestSnap.puzzles) || 0),
+            botRecords: p.botRecords || (guestSnap && guestSnap.botRecords) || { 1:{w:0,l:0,d:0}, 2:{w:0,l:0,d:0}, 3:{w:0,l:0,d:0}, 4:{w:0,l:0,d:0} }
         };
         applyAuthenticatedAccount(googleAccount);
         showToast(`🎉 Welcome, ${googleAccount.showName}! Signed in with Google.`, 'success');
@@ -3628,7 +3618,7 @@ function setupEventListeners() {
     if (forgotPwdBtn) {
         forgotPwdBtn.addEventListener('click', async () => {
             const prefill = loginIdInput && loginIdInput.value.includes('@') ? loginIdInput.value.trim() : '';
-            const email = prompt('Enter your registered Gmail / Email address:', prefill);
+            const email = prompt('Enter your registered Email address (Outlook, Hotmail, Live, Yahoo, Gmail, etc.):', prefill);
             if (!email || !email.includes('@')) {
                 showToast('⚠️ Please enter a valid email address.', 'warning');
                 return;
@@ -3636,7 +3626,7 @@ function setupEventListeners() {
             try {
                 if (typeof fbSendPasswordReset === 'function' && isFirebaseReady) {
                     await fbSendPasswordReset(email.trim());
-                    showToast(`📧 Password reset email dispatched to ${email}! Check your Gmail inbox.`, 'success');
+                    showToast(`📧 Password reset email dispatched to ${email}! Check your inbox (and Spam/Junk folder).`, 'success');
                     audio.powerup();
                 } else {
                     showToast('⚠️ Password reset service is offline.', 'warning');
@@ -3648,96 +3638,36 @@ function setupEventListeners() {
         });
     }
 
-    // Email Validation (Real Gmail/Email verified via Firebase link upon registration)
+    // Email Validation (Supports ALL email providers: Outlook, Hotmail, Live, Yahoo, Gmail, etc.)
     if (regEmailSendOtpBtn) {
         regEmailSendOtpBtn.addEventListener('click', () => {
             const email = regEmailInput ? regEmailInput.value.trim().toLowerCase() : '';
             if (email.endsWith('.chess') || email.includes('.chess')) {
-                showToast('⚠️ .chess is not a valid email domain! Please enter a real email like @gmail.com', 'error');
+                showToast('⚠️ .chess is not a valid email domain! Please enter your real email address.', 'error');
                 return;
             }
             const emailRegex = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
             if (!email || !emailRegex.test(email)) {
-                showToast('⚠️ Please enter a valid email address (e.g. name@gmail.com).', 'error');
+                showToast('⚠️ Please enter a valid email address (e.g. name@outlook.com, @yahoo.com, @gmail.com).', 'error');
                 return;
             }
             isEmailVerified = true;
             if (regEmailStatus) {
-                regEmailStatus.textContent = '✅ Email Validated';
+                regEmailStatus.textContent = '✅ Email Ready';
                 regEmailStatus.className = 'auth-status-badge verified';
             }
-            showToast(`📧 Email validated! A genuine verification link will be sent to ${email} when you create your account.`, 'success');
+            showToast(`📧 Email validated (${email})! A real Firebase verification email will be sent when you create your account.`, 'success', 5000);
             audio.powerup();
         });
     }
 
-    // Phone Number Real SMS OTP Generation & Verification (Genuine Firebase Phone Auth ONLY — NO fake OTPs)
-    if (regPhoneSendOtpBtn) {
-        regPhoneSendOtpBtn.addEventListener('click', async () => {
-            const phone = regPhoneInput ? regPhoneInput.value.trim() : '';
-            if (!phone || phone.replace(/\D/g, '').length < 8) {
-                showToast('⚠️ Please enter a valid phone number with country code (e.g. +919823955519).', 'error');
-                return;
-            }
-            if (typeof fbSendPhoneOtp !== 'function' || !isFirebaseReady) {
-                showToast('❌ Firebase Phone Auth is offline. Please check your internet connection.', 'error');
-                return;
-            }
-
-            showToast('📲 Dispatching real SMS OTP via Firebase...', 'info');
-            try {
-                await fbSendPhoneOtp(phone, 'recaptcha-container');
-                if (regPhoneOtpBox) regPhoneOtpBox.classList.remove('hidden');
-                if (authOtpAlert) authOtpAlert.classList.add('hidden');
-                showToast(`📲 Real SMS OTP sent to ${phone}! Check your phone Messages app.`, 'success');
-                audio.powerup();
-            } catch (fbErr) {
-                const msg = typeof formatFirebaseAuthError === 'function' ? formatFirebaseAuthError(fbErr) : fbErr.message;
-                showToast(`❌ SMS OTP Error: ${msg}`, 'error');
-                audio.defeat();
-            }
-        });
-    }
-
-    if (regPhoneVerifyBtn) {
-        regPhoneVerifyBtn.addEventListener('click', async () => {
-            const entered = regPhoneOtpInput ? regPhoneOtpInput.value.trim() : '';
-            if (!entered || entered.length < 6) {
-                showToast('⚠️ Please enter the 6-digit SMS OTP from your Messages app.', 'warning');
-                return;
-            }
-            if (typeof fbVerifyPhoneOtp !== 'function' || !fbPhoneConfirmationResult) {
-                showToast('⚠️ Please request an SMS OTP first.', 'warning');
-                return;
-            }
-            try {
-                await fbVerifyPhoneOtp(entered, getGuestProgressSnapshot());
-                isPhoneVerified = true;
-                if (regPhoneStatus) {
-                    regPhoneStatus.textContent = '✅ Verified';
-                    regPhoneStatus.className = 'auth-status-badge verified';
-                }
-                if (regPhoneInput) regPhoneInput.disabled = true;
-                if (regPhoneSendOtpBtn) regPhoneSendOtpBtn.disabled = true;
-                if (regPhoneOtpBox) regPhoneOtpBox.classList.add('hidden');
-                showToast('✅ Phone number verified via Firebase SMS OTP!', 'success');
-                audio.victory();
-            } catch (fbErr) {
-                const msg = typeof formatFirebaseAuthError === 'function' ? formatFirebaseAuthError(fbErr) : fbErr.message;
-                showToast(`❌ ${msg}`, 'error');
-                audio.defeat();
-            }
-        });
-    }
-
-    // Create Account Button Submit (Genuine Firebase Registration — no silent failure fallbacks)
+    // Create Account Button Submit (Supports ALL Email Providers via Firebase Auth)
     if (regSubmitBtn) {
         regSubmitBtn.addEventListener('click', async () => {
             const uid = regUserIdInput ? regUserIdInput.value.trim().toLowerCase() : '';
             const sName = regShowNameInput ? regShowNameInput.value.trim() : '';
             const pwd = regPasswordInput ? regPasswordInput.value.trim() : '';
             const email = regEmailInput ? regEmailInput.value.trim().toLowerCase() : '';
-            const phone = regPhoneInput ? regPhoneInput.value.trim() : '';
 
             if (!uid || uid.length < 3) {
                 showToast('⚠️ Unique User ID must be at least 3 characters.', 'error');
@@ -3752,7 +3682,7 @@ function setupEventListeners() {
                 return;
             }
             if (!email || !/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(email) || email.includes('.chess')) {
-                showToast('⚠️ Please enter a valid email address (e.g. name@gmail.com).', 'error');
+                showToast('⚠️ Please enter a valid email address (Outlook, Hotmail, Live, Yahoo, Gmail, etc.).', 'error');
                 return;
             }
             if (typeof fbRegisterWithEmail !== 'function' || !isFirebaseReady) {
@@ -3762,15 +3692,13 @@ function setupEventListeners() {
 
             try {
                 showToast('⚡ Creating Firebase account...', 'info');
-                const fbRes = await fbRegisterWithEmail(email, pwd, sName, uid, phone, isPhoneVerified, getGuestProgressSnapshot());
+                const fbRes = await fbRegisterWithEmail(email, pwd, sName, uid, getGuestProgressSnapshot());
                 const p = fbRes.profileData;
                 applyAuthenticatedAccount({
                     userId: p.userId,
                     showName: p.showName,
                     email: p.email,
                     emailVerified: p.emailVerified,
-                    phone: p.phone,
-                    phoneVerified: p.phoneVerified,
                     joinedDate: p.joinedDate,
                     joinedTimestamp: p.joinedTimestamp,
                     avatar: p.avatar,
@@ -3786,7 +3714,7 @@ function setupEventListeners() {
                     puzzles: p.puzzles,
                     botRecords: p.botRecords
                 });
-                showToast(`🎉 Account created! Verification email sent to ${email}.`, 'success');
+                showToast(`🎉 Account created! Check ${email} (Inbox or Spam) to verify your email for multi-device recovery.`, 'success', 6500);
                 audio.victory();
             } catch (fbErr) {
                 const msg = typeof formatFirebaseAuthError === 'function' ? formatFirebaseAuthError(fbErr) : fbErr.message;
@@ -3796,55 +3724,7 @@ function setupEventListeners() {
         });
     }
 
-    // Login Phone OTP Verify Button
-    const loginPhoneOtpBox = document.getElementById('login-phone-otp-box');
-    const loginPhoneOtpInput = document.getElementById('login-phone-otp-input');
-    const loginPhoneVerifyBtn = document.getElementById('login-phone-verify-btn');
-
-    if (loginPhoneVerifyBtn) {
-        loginPhoneVerifyBtn.addEventListener('click', async () => {
-            const otpCode = loginPhoneOtpInput ? loginPhoneOtpInput.value.trim() : '';
-            if (!otpCode || otpCode.length < 6) {
-                showToast('⚠️ Please enter the 6-digit SMS OTP code.', 'warning');
-                return;
-            }
-            try {
-                const res = await fbVerifyPhoneOtp(otpCode, getGuestProgressSnapshot());
-                const p = res.profileData || {};
-                applyAuthenticatedAccount({
-                    userId: p.userId || ('player_' + (res.user.phoneNumber || '').slice(-6)),
-                    showName: p.showName || 'Electro Player',
-                    email: p.email || '',
-                    emailVerified: !!p.emailVerified,
-                    phone: p.phone || res.user.phoneNumber || '',
-                    phoneVerified: true,
-                    joinedDate: p.joinedDate || 'Today',
-                    joinedTimestamp: p.joinedTimestamp || Date.now(),
-                    avatar: p.avatar || '👑',
-                    avatarUrl: p.avatarUrl || '',
-                    rating: p.rating || 1200,
-                    points: p.points !== undefined ? p.points : 0,
-                    matches: p.matches || 0,
-                    wins: p.wins || 0,
-                    losses: p.losses || 0,
-                    draws: p.draws || 0,
-                    currentStreak: p.currentStreak || 0,
-                    bestStreak: p.bestStreak || 0,
-                    puzzles: p.puzzles || 0,
-                    botRecords: p.botRecords || { 1:{w:0,l:0,d:0}, 2:{w:0,l:0,d:0}, 3:{w:0,l:0,d:0}, 4:{w:0,l:0,d:0} }
-                });
-                if (loginPhoneOtpBox) loginPhoneOtpBox.classList.add('hidden');
-                showToast(`⚡ Welcome back, ${p.showName || 'Player'}! Phone login verified.`, 'success');
-                audio.victory();
-            } catch (fbErr) {
-                const msg = typeof formatFirebaseAuthError === 'function' ? formatFirebaseAuthError(fbErr) : fbErr.message;
-                showToast(`❌ ${msg}`, 'error');
-                audio.defeat();
-            }
-        });
-    }
-
-    // Login Form Submit (Supports Email, Phone Number via real SMS OTP, and User ID)
+    // Login Form Submit (Supports Any Email Provider & User ID)
     if (loginSubmitBtn) {
         loginSubmitBtn.addEventListener('click', async () => {
             const rawIdent = loginIdInput ? loginIdInput.value.trim() : '';
@@ -3852,7 +3732,7 @@ function setupEventListeners() {
             const pwd = loginPasswordInput ? loginPasswordInput.value.trim() : '';
 
             if (!ident) {
-                showToast('⚠️ Please enter your Email, Phone Number, or User ID.', 'error');
+                showToast('⚠️ Please enter your Email or User ID.', 'error');
                 return;
             }
             if (!isFirebaseReady) {
@@ -3878,8 +3758,6 @@ function setupEventListeners() {
                         showName: p.showName || fbRes.user.displayName || 'Player',
                         email: fbRes.user.email || p.email || '',
                         emailVerified: fbRes.user.emailVerified,
-                        phone: p.phone || fbRes.user.phoneNumber || '',
-                        phoneVerified: !!(p.phoneVerified || fbRes.user.phoneNumber),
                         joinedDate: p.joinedDate || 'Today',
                         joinedTimestamp: p.joinedTimestamp || Date.now(),
                         avatar: p.avatar || '👑',
@@ -3922,10 +3800,12 @@ function setupEventListeners() {
                     saveAccountsDB(db);
                     setActiveAccount(imported);
                     if (authModal) authModal.classList.add('hidden');
+                    if (typeof switchTab === 'function') switchTab('home');
                     showToast(`⚡ Cloud profile restored for ${imported.showName}!`, 'success');
                     audio.victory();
                     renderMainMenuUI();
                     renderSettingsUI();
+                    updateProfileUI();
                 } else {
                     showToast('❌ Invalid Cloud Key format.', 'error');
                 }
@@ -3935,24 +3815,38 @@ function setupEventListeners() {
         });
     }
 
+    function resetToCleanGuestProfile() {
+        localStorage.removeItem('electro_active_user_id');
+        localStorage.removeItem('electro_profile_avatar_url');
+        localStorage.removeItem('electro_profile_avatar');
+        playerProfile.userId = '';
+        playerProfile.name = 'Guest Player';
+        playerProfile.email = '';
+        playerProfile.phone = '';
+        playerProfile.emailVerified = false;
+        playerProfile.phoneVerified = false;
+        playerProfile.avatar = '👑';
+        playerProfile.avatarUrl = '';
+        playerProfile.joinedDate = 'Today';
+        playerProfile.points = 0;
+        saveProfile();
+        if (typeof applyProfileAvatarUI === 'function') applyProfileAvatarUI();
+        renderMainMenuUI();
+        renderSettingsUI();
+        updateProfileUI();
+        refreshDailyPuzzlesUI();
+        if (typeof fbSignOut === 'function') {
+            Promise.resolve(fbSignOut()).catch(() => {});
+        }
+    }
+
     // Guest Mode Continue
     if (guestContinueBtn) {
         guestContinueBtn.addEventListener('click', () => {
             if (authModal) authModal.classList.add('hidden');
-            playerProfile.userId = '';
-            playerProfile.name = 'Guest Player';
-            playerProfile.email = '';
-            playerProfile.phone = '';
-            playerProfile.emailVerified = false;
-            playerProfile.phoneVerified = false;
-            playerProfile.joinedDate = 'Today';
-            playerProfile.points = 0;
-            saveProfile();
-            renderMainMenuUI();
-            renderSettingsUI();
-            updateProfileUI();
-            refreshDailyPuzzlesUI();
-            showToast('⚡ Continuing in Guest Mode. Link Email/Phone anytime in Settings!', 'info');
+            resetToCleanGuestProfile();
+            if (typeof switchTab === 'function') switchTab('home');
+            showToast('⚡ Continuing in Guest Mode. Create an account with any Email anytime to sync across devices!', 'info');
         });
     }
 
@@ -3991,27 +3885,40 @@ function setupEventListeners() {
     if (logoutBtn) {
         logoutBtn.addEventListener('click', () => {
             if (confirm('Are you sure you want to log out of your ELECTRO KING account?')) {
-                localStorage.removeItem('electro_active_user_id');
-                localStorage.removeItem('electro_profile_avatar_url');
-                // Reset to clean guest
-                playerProfile.userId = '';
-                playerProfile.name = 'Guest Player';
-                playerProfile.email = '';
-                playerProfile.phone = '';
-                playerProfile.emailVerified = false;
-                playerProfile.phoneVerified = false;
-                playerProfile.avatar = '👑';
-                playerProfile.avatarUrl = '';
-                playerProfile.joinedDate = 'Today';
-                playerProfile.points = 0;
-                saveProfile();
-                if (typeof applyProfileAvatarUI === 'function') applyProfileAvatarUI();
-                renderMainMenuUI();
-                renderSettingsUI();
-                updateProfileUI();
-                refreshDailyPuzzlesUI();
+                resetToCleanGuestProfile();
                 showToast('👋 Logged out. Returning to Login / Sign In menu...', 'info');
                 openAuthModal('login');
+            }
+        });
+    }
+
+    // Email verification resend & refresh buttons in Settings
+    const resendEmailBtn = document.getElementById('settings-resend-email-btn');
+    if (resendEmailBtn) {
+        resendEmailBtn.addEventListener('click', async () => {
+            try {
+                if (typeof fbResendEmailVerification === 'function') {
+                    await fbResendEmailVerification();
+                    showToast(`📧 Verification email sent to ${playerProfile.email}! Check your inbox or Spam folder.`, 'success', 6000);
+                }
+            } catch (e) {
+                showToast(`❌ ${e.message || 'Could not send verification email.'}`, 'error');
+            }
+        });
+    }
+    const refreshEmailBtn = document.getElementById('settings-refresh-email-btn');
+    if (refreshEmailBtn) {
+        refreshEmailBtn.addEventListener('click', async () => {
+            try {
+                if (typeof fbRefreshEmailVerification === 'function') {
+                    const verified = await fbRefreshEmailVerification();
+                    playerProfile.emailVerified = verified;
+                    saveProfile();
+                    renderSettingsUI();
+                    showToast(verified ? '✅ Email verified!' : '⏳ Still unverified — please click the link in your email inbox first.', verified ? 'success' : 'info', 4500);
+                }
+            } catch (e) {
+                showToast(`❌ ${e.message || 'Could not refresh status.'}`, 'error');
             }
         });
     }
@@ -4732,7 +4639,10 @@ function applyProfileAvatarUI() {
             myMatchAvatar.innerHTML = `<img src="${playerProfile.avatarUrl}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`;
         }
     } else {
-        if (profImg) profImg.classList.add('hidden');
+        if (profImg) {
+            profImg.src = '';
+            profImg.classList.add('hidden');
+        }
         if (profEmoji) {
             profEmoji.textContent = playerProfile.avatar || '👑';
             profEmoji.classList.remove('hidden');
@@ -4834,7 +4744,8 @@ function loadProfile() {
         playerProfile.joinedDate = 'Today';
         playerProfile.joinedTimestamp = Date.now();
         playerProfile.avatar = localStorage.getItem('electro_profile_avatar') || '👑';
-        playerProfile.avatarUrl = localStorage.getItem('electro_profile_avatar_url') || '';
+        playerProfile.avatarUrl = '';
+        localStorage.removeItem('electro_profile_avatar_url');
         playerProfile.rating = parseInt(localStorage.getItem('electro_player_rating') || '1200', 10);
         playerProfile.points = 0;
         playerProfile.matches = parseInt(localStorage.getItem('electro_stat_matches') || '0', 10);
@@ -5158,14 +5069,24 @@ window.onAdMobRewardEarned = function(rewardType, amount) {
 // =========================================================
 
 window.addEventListener('DOMContentLoaded', () => {
-    // Detect platform: Android app/device vs PC
-    const isAndroid = !!window.AndroidBridge || /Android/i.test(navigator.userAgent || '');
+    // Detect platform: Android app / mobile device vs PC
+    const ua = navigator.userAgent || '';
+    const isAndroid = !!window.AndroidBridge || /Android/i.test(ua);
+    const isMobile = isAndroid || /iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini|Mobi/i.test(ua) || (navigator.maxTouchPoints > 1 && window.innerWidth <= 1024);
     if (isAndroid) {
+        document.documentElement.classList.add('is-android');
         document.body.classList.add('is-android');
+    } else {
+        document.documentElement.classList.remove('is-android');
+        document.body.classList.remove('is-android');
+    }
+    if (isMobile) {
+        document.documentElement.classList.add('is-mobile');
+        document.body.classList.add('is-mobile');
         document.body.classList.remove('is-pc');
     } else {
         document.body.classList.add('is-pc');
-        document.body.classList.remove('is-android');
+        document.body.classList.remove('is-mobile');
     }
 
     fx2p = new ElectroFX('fx-canvas');
@@ -5187,15 +5108,13 @@ window.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Edit Account Details Modal (Name, Phone, Profile Picture)
+    // Edit Account Details Modal (Name, Profile Picture)
     window.openEditAccountModal = function() {
         const modal = document.getElementById('edit-account-modal');
         if (!modal) return;
         const nameEl = document.getElementById('edit-acc-name');
-        const phoneEl = document.getElementById('edit-acc-phone');
         const avatarEl = document.getElementById('edit-acc-avatar-url');
         if (nameEl) nameEl.value = playerProfile.name || '';
-        if (phoneEl) phoneEl.value = playerProfile.phone || '';
         if (avatarEl) avatarEl.value = playerProfile.avatarUrl || '';
         modal.classList.remove('hidden');
     };
@@ -5255,8 +5174,6 @@ window.addEventListener('DOMContentLoaded', () => {
                         showName: p.showName || res.user.displayName || 'Electro Player',
                         email: uEmail,
                         emailVerified: res.user.emailVerified,
-                        phone: p.phone || res.user.phoneNumber || '',
-                        phoneVerified: !!(p.phoneVerified || res.user.phoneNumber),
                         joinedDate: p.joinedDate || 'Today',
                         joinedTimestamp: p.joinedTimestamp || Date.now(),
                         avatar: p.avatar || '👑',
@@ -5272,9 +5189,8 @@ window.addEventListener('DOMContentLoaded', () => {
                         puzzles: p.puzzles || 0,
                         botRecords: p.botRecords || { 1:{w:0,l:0,d:0}, 2:{w:0,l:0,d:0}, 3:{w:0,l:0,d:0}, 4:{w:0,l:0,d:0} }
                     };
-                    setActiveAccount(acc);
-                    const authModal = document.getElementById('auth-modal');
-                    if (authModal) authModal.classList.add('hidden');
+                    applyAuthenticatedAccount(acc);
+                    updateProfileUI();
                     showToast(`🎉 Welcome, ${acc.showName}! Signed in with Google.`, 'success');
                 }
             })

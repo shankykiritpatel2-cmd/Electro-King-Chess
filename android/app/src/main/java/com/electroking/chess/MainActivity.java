@@ -40,6 +40,7 @@ import com.google.android.gms.tasks.Task;
 public class MainActivity extends AppCompatActivity {
 
     private static final int RC_SIGN_IN = 9001;
+    private static final int RC_SIGN_IN_BASIC = 9003;
     private static final int RC_FILE_CHOOSER = 9002;
     // Production Google AdMob Ad Unit IDs (Electro King Chess)
     private static final String ADMOB_BANNER_UNIT_ID = "ca-app-pub-1692244874353487/2145115201";
@@ -49,6 +50,7 @@ public class MainActivity extends AppCompatActivity {
     private AdView bannerAdView;
     private RewardedAd mRewardedAd;
     private GoogleSignInClient googleSignInClient;
+    private GoogleSignInClient googleSignInBasicClient;
     private android.webkit.ValueCallback<android.net.Uri[]> filePathCallback;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -62,13 +64,24 @@ public class MainActivity extends AppCompatActivity {
         // Enable fullscreen immersive mode
         hideSystemUI();
 
-        // Configure Google Sign-In with real Google account verification
-        GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                .requestIdToken(getString(R.string.default_web_client_id))
+        // Configure Google Sign-In (primary with Firebase Web Client ID token, basic fallback if Web Client rejects)
+        int webClientIdRes = getResources().getIdentifier("default_web_client_id", "string", getPackageName());
+        GoogleSignInOptions.Builder gsoBuilder = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestEmail()
+                .requestProfile();
+        if (webClientIdRes != 0) {
+            String webClientId = getString(webClientIdRes);
+            if (webClientId != null && !webClientId.isEmpty()) {
+                gsoBuilder.requestIdToken(webClientId);
+            }
+        }
+        googleSignInClient = GoogleSignIn.getClient(this, gsoBuilder.build());
+
+        GoogleSignInOptions basicGso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
                 .requestEmail()
                 .requestProfile()
                 .build();
-        googleSignInClient = GoogleSignIn.getClient(this, gso);
+        googleSignInBasicClient = GoogleSignIn.getClient(this, basicGso);
 
         // Initialize Google Mobile Ads (AdMob) SDK and preload rewarded ad
         try {
@@ -169,7 +182,10 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void signOutGoogle() {
-            runOnUiThread(() -> googleSignInClient.signOut());
+            runOnUiThread(() -> {
+                if (googleSignInClient != null) googleSignInClient.signOut();
+                if (googleSignInBasicClient != null) googleSignInBasicClient.signOut();
+            });
         }
 
         @JavascriptInterface
@@ -296,7 +312,10 @@ public class MainActivity extends AppCompatActivity {
 
         if (requestCode == RC_SIGN_IN) {
             Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
-            handleSignInResult(task);
+            handleSignInResult(task, true);
+        } else if (requestCode == RC_SIGN_IN_BASIC) {
+            Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
+            handleSignInResult(task, false);
         } else if (requestCode == RC_FILE_CHOOSER) {
             if (filePathCallback != null) {
                 android.net.Uri[] results = null;
@@ -318,23 +337,66 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void handleSignInResult(Task<GoogleSignInAccount> completedTask) {
+    private void handleSignInResult(Task<GoogleSignInAccount> completedTask, boolean allowBasicRetry) {
         try {
             GoogleSignInAccount account = completedTask.getResult(ApiException.class);
             if (account != null) {
                 String name = account.getDisplayName() != null ? account.getDisplayName() : "Player";
                 String email = account.getEmail() != null ? account.getEmail() : "";
                 String photoUrl = account.getPhotoUrl() != null ? account.getPhotoUrl().toString() : "";
+                String idToken = account.getIdToken() != null ? account.getIdToken() : "";
 
-                String js = String.format("window.onGoogleSignInSuccess('%s', '%s', '%s');",
-                        escapeJs(name), escapeJs(email), escapeJs(photoUrl));
+                String js = String.format("window.onGoogleSignInSuccess('%s', '%s', '%s', '%s');",
+                        escapeJs(name), escapeJs(email), escapeJs(photoUrl), escapeJs(idToken));
 
                 webView.post(() -> webView.evaluateJavascript(js, null));
             }
         } catch (ApiException e) {
-            String js = String.format("window.onGoogleSignInFailure('%s');", escapeJs(e.getMessage()));
+            if (allowBasicRetry && e.getStatusCode() == 10 && googleSignInBasicClient != null) {
+                runOnUiThread(() -> {
+                    Intent fallbackIntent = googleSignInBasicClient.getSignInIntent();
+                    startActivityForResult(fallbackIntent, RC_SIGN_IN_BASIC);
+                });
+                return;
+            }
+            String errMsg = e.getMessage();
+            if (e.getStatusCode() == 10) {
+                String appSha1 = getAppSigningSha1();
+                if (!appSha1.isEmpty()) {
+                    errMsg = "10: Unregistered SHA-1 (" + appSha1 + ") for " + getPackageName();
+                }
+            }
+            String js = String.format("window.onGoogleSignInFailure('%s');", escapeJs(errMsg));
             webView.post(() -> webView.evaluateJavascript(js, null));
         }
+    }
+
+    private String getAppSigningSha1() {
+        try {
+            android.content.pm.PackageInfo info;
+            android.content.pm.Signature[] signatures;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info = getPackageManager().getPackageInfo(getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+                android.content.pm.SigningInfo signingInfo = info.signingInfo;
+                signatures = signingInfo != null
+                        ? (signingInfo.hasMultipleSigners() ? signingInfo.getApkContentsSigners() : signingInfo.getSigningCertificateHistory())
+                        : null;
+            } else {
+                info = getPackageManager().getPackageInfo(getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES);
+                signatures = info.signatures;
+            }
+            if (signatures != null && signatures.length > 0) {
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
+                byte[] digest = md.digest(signatures[0].toByteArray());
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < digest.length; i++) {
+                    if (i > 0) sb.append(':');
+                    sb.append(String.format("%02X", digest[i] & 0xFF));
+                }
+                return sb.toString();
+            }
+        } catch (Exception ignored) {}
+        return "";
     }
 
     private String escapeJs(String str) {

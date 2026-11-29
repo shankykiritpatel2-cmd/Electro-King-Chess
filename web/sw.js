@@ -1,8 +1,9 @@
-const CACHE_NAME = 'electro-king-v20';
+const CACHE_NAME = 'electro-king-v21';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './firebase-service.js',
   './game.js',
   './manifest.json',
   './assets/icon_192.png',
