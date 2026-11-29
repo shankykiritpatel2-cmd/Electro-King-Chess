@@ -4996,8 +4996,8 @@ function syncNativeBannerAds(tabId) {
     const isAuthOpen = authModal && !authModal.classList.contains('hidden');
     const isConsentOpen = consentModal && !consentModal.classList.contains('hidden');
 
-    // Never show ads during chess matches, puzzle solving, or auth/consent screens
-    if (tabId === 'arena' || tabId === 'battle' || tabId === 'puzzles' || isAuthOpen || isConsentOpen || !hasValidLegalConsent()) {
+    // Never show ads during chess matches or auth/consent screens
+    if (tabId === 'arena' || tabId === 'battle' || isAuthOpen || isConsentOpen || !hasValidLegalConsent()) {
         if (typeof window.AndroidBridge.hideBannerAd === 'function') {
             window.AndroidBridge.hideBannerAd();
         }
