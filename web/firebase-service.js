@@ -76,14 +76,18 @@ function initFirebaseService() {
             fbAuth = firebase.auth();
             fbDb = firebase.firestore();
 
-            try {
-                fbDb.enablePersistence({ synchronizeTabs: true }).catch(() => {});
-            } catch (e) {}
+            if (typeof location !== 'undefined' && location.protocol && location.protocol.startsWith('http')) {
+                try {
+                    fbDb.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+                } catch (e) {}
 
-            try {
-                fbAnalytics = firebase.analytics();
-            } catch (e) {
-                console.log('Firebase Analytics waiting for initialization.');
+                try {
+                    if (typeof firebase.analytics === 'function') {
+                        fbAnalytics = firebase.analytics();
+                    }
+                } catch (e) {
+                    console.log('Firebase Analytics skipped in this environment.');
+                }
             }
 
             isFirebaseReady = true;
@@ -416,28 +420,68 @@ async function fbSaveProfile(profile) {
     }
     try {
         const uid = fbAuth.currentUser.uid;
+        const pts = profile.points || 0;
+        const w = profile.wins || 0;
+        const playSec = profile.playTimeSeconds || 0;
         await fbDb.collection('users').doc(uid).set({
             showName: profile.name || 'Player',
             avatar: profile.avatar || '👑',
             avatarUrl: profile.avatarUrl || '',
-            rating: profile.rating || 1200,
-            points: profile.points || 0,
+            points: pts,
             matches: profile.matches || 0,
-            wins: profile.wins || 0,
+            wins: w,
             losses: profile.losses || 0,
             draws: profile.draws || 0,
             currentStreak: profile.currentStreak || 0,
             bestStreak: profile.bestStreak || 0,
             puzzles: profile.puzzles || 0,
+            playTimeSeconds: playSec,
             botRecords: profile.botRecords || {},
             preferences: profile.preferences || undefined,
             consent: profile.consent || undefined,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
+        await fbDb.collection('leaderboard').doc(uid).set({
+            uid: uid,
+            userId: profile.userId || '',
+            showName: profile.name || 'Player',
+            avatar: profile.avatar || '👑',
+            avatarUrl: profile.avatarUrl || '',
+            points: pts,
+            wins: w,
+            playTimeSeconds: playSec,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true }).catch(() => {});
         return true;
     } catch (e) {
         console.warn('Cloud Firestore saveProfile error (saved locally):', e);
         return false;
+    }
+}
+
+async function fbLoadLeaderboard(sortBy = 'points', maxResults = 50) {
+    if (!isFirebaseReady || !fbDb) return [];
+    const field = (sortBy === 'wins' || sortBy === 'playTimeSeconds') ? sortBy : 'points';
+    try {
+        const snap = await fbDb.collection('leaderboard').orderBy(field, 'desc').limit(maxResults).get();
+        const rows = [];
+        snap.forEach(doc => {
+            const d = doc.data() || {};
+            rows.push({
+                id: (d.userId || doc.id || '').toLowerCase(),
+                uid: doc.id,
+                name: d.showName || d.userId || 'Player',
+                avatar: d.avatar || '👑',
+                avatarUrl: d.avatarUrl || '',
+                points: d.points || 0,
+                wins: d.wins || 0,
+                playTimeSeconds: d.playTimeSeconds || 0
+            });
+        });
+        return rows;
+    } catch (e) {
+        console.warn('Leaderboard fetch fallback to local:', e);
+        return [];
     }
 }
 

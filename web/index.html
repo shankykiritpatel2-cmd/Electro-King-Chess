@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=42">
+    <link rel="stylesheet" href="styles.css?v=43">
     <!-- PWA Manifest link -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
@@ -75,11 +75,7 @@
                         <!-- QUICK STATS ROW -->
                         <div class="menu-stats-row">
                             <div class="menu-stat-item">
-                                <span class="stat-num highlight" id="menu-stat-rating">1200</span>
-                                <span class="stat-lbl">Rating</span>
-                            </div>
-                            <div class="menu-stat-item">
-                                <span class="stat-num" id="menu-stat-points">0</span>
+                                <span class="stat-num highlight" id="menu-stat-points">0</span>
                                 <span class="stat-lbl">Points</span>
                             </div>
                             <div class="menu-stat-item">
@@ -531,7 +527,6 @@
                         <div class="profile-info-group">
                             <h3 class="profile-username" id="profile-name">Player</h3>
                             <div class="account-pill-group">
-                                <span class="account-badge guest" id="player-rating-badge">⚡ 1200 Elo • Electro Knight</span>
                                 <span class="account-badge" id="player-rank-badge">🏆 Rank #1</span>
                             </div>
                             <div class="profile-action-links" style="display:flex; gap:8px; margin-top:6px; flex-wrap:wrap;">
@@ -808,7 +803,31 @@
                 </div>
             </section>
 
-            <!-- TAB 5: SETTINGS & ABOUT SECTION -->
+            <!-- TAB 5: GLOBAL LEADERBOARD -->
+            <section class="tab-screen" id="screen-leaderboard">
+                <div class="scrollable-screen-content">
+                    <div class="home-header-banner">
+                        <h2 class="glow-text">GLOBAL LEADERBOARD 🏆</h2>
+                        <p class="home-subtext">Real players ranked by Points, Wins &amp; Hours Played</p>
+                    </div>
+                    <div class="puzzle-mode-bar" style="margin-bottom:4px;">
+                        <div class="puzzle-mode-tabs" style="width:100%;">
+                            <button type="button" class="puzzle-mode-btn active" id="lb-sort-points" data-lbsort="points">⚡ Points</button>
+                            <button type="button" class="puzzle-mode-btn" id="lb-sort-wins" data-lbsort="wins">⚔️ Wins</button>
+                            <button type="button" class="puzzle-mode-btn" id="lb-sort-hours" data-lbsort="playTimeSeconds">⏱️ Hours</button>
+                        </div>
+                    </div>
+                    <div class="settings-card">
+                        <div class="history-list" id="leaderboard-full-list">
+                            <div class="history-empty-state">
+                                <span>⚡ Loading real player rankings...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 6: SETTINGS & ABOUT SECTION -->
             <section class="tab-screen" id="screen-settings">
                 <div class="scrollable-screen-content home-screen-container">
                     
@@ -989,6 +1008,10 @@
             <button class="nav-tab" id="nav-btn-puzzles" data-tab="puzzles" title="5 Daily Puzzles">
                 <span class="nav-icon">🧩</span>
                 <span class="nav-label">Tactics</span>
+            </button>
+            <button class="nav-tab" id="nav-btn-leaderboard" data-tab="leaderboard" title="Global Leaderboard">
+                <span class="nav-icon">🏆</span>
+                <span class="nav-label">Ranks</span>
             </button>
             <button class="nav-tab" id="nav-btn-profile" data-tab="profile" title="Player Profile">
                 <span class="nav-icon">👑</span>
@@ -1441,9 +1464,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
-    <script src="firebase-service.js?v=42"></script>
+    <script src="firebase-service.js?v=43"></script>
 
-    <script src="game.js?v=42"></script>
+    <script src="game.js?v=43"></script>
     <script>
         // Service Worker registration for PWA
         if ('serviceWorker' in navigator) {
