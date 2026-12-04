@@ -17,9 +17,9 @@
     --global-app-bg: #000000;
     --bg-color: #000000;
     --bg-surface: #0b0e18;
-    --bg-card: #111626;
+    --bg-card: #151c30;
     --text-color: #ffffff;
-    --text-muted: #9d99b3;
+    --text-muted: #cbd5e1;
     
     --primary: #00f5d4;        /* Electric Cyan */
     --primary-light: #70fff0;
@@ -40,8 +40,8 @@
     --board-frame-bg: linear-gradient(145deg, #1b143a 0%, #0f0a24 50%, #070414 100%);
     --board-frame-border: #00f5d4;
     
-    --panel-bg: rgba(18, 14, 46, 0.88);
-    --panel-border: rgba(0, 245, 212, 0.22);
+    --panel-bg: rgba(18, 14, 46, 0.94);
+    --panel-border: rgba(0, 245, 212, 0.38);
     
     --k-red: #ff0054;
     --k-blue: #00f5d4;

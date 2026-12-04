@@ -289,10 +289,10 @@ let playerProfile = {
 };
 
 const BOT_INFO = {
-    1: { name: 'Sparky', title: 'Novice Bot', elo: 600, icon: '⚡' },
-    2: { name: 'CyberKnight', title: 'Tactician Bot', elo: 1200, icon: '🛡️' },
-    3: { name: 'VoltQueen', title: 'Master Bot', elo: 1700, icon: '👑' },
-    4: { name: 'ElectroKing', title: 'Grandmaster Bot', elo: 2200, icon: '🌌' }
+    1: { name: 'Easy (Sparky)', title: 'Easy', elo: 600, icon: '⚡' },
+    2: { name: 'Medium (CyberKnight)', title: 'Medium', elo: 1200, icon: '🛡️' },
+    3: { name: 'Difficult (VoltQueen)', title: 'Difficult', elo: 1700, icon: '👑' },
+    4: { name: 'Hard (ElectroKing)', title: 'Hard', elo: 2200, icon: '🌌' }
 };
 
 function getRatingTitle(elo) {
@@ -5162,6 +5162,16 @@ window.addEventListener('DOMContentLoaded', () => {
             renderLeaderboardUI(btn.dataset.lbsort);
         });
     });
+
+    // Track active play time every second (even in Unlimited / No Clock mode)
+    setInterval(() => {
+        if (typeof isMatchActive !== 'undefined' && isMatchActive && !isGameOver && !isGamePaused) {
+            playerProfile.playTimeSeconds = (playerProfile.playTimeSeconds || 0) + 1;
+            if (playerProfile.playTimeSeconds % 15 === 0) {
+                localStorage.setItem('electro_play_time_seconds', String(playerProfile.playTimeSeconds));
+            }
+        }
+    }, 1000);
 
     // Edit Account Details Modal (Name, Profile Picture)
     window.openEditAccountModal = function() {
