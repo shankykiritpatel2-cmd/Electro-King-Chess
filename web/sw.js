@@ -1,10 +1,12 @@
-const CACHE_NAME = 'electro-king-v24';
+const CACHE_NAME = 'electro-king-v25';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './firebase-service.js',
   './game.js',
+  './stockfish.js',
+  './stockfish.wasm',
   './manifest.json',
   './assets/icon_192.png',
   './assets/icon_512.png',

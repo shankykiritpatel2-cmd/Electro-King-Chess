@@ -1319,75 +1319,121 @@ function aiStringToMove(str, color, b) {
     return legals.find(m => m.from.r === fromR && m.from.c === fromC && m.to.r === toR && m.to.c === toC);
 }
 
-function getCalibratedAIMove(diff, botColor, b, playedMoves = []) {
-    const allMoves = aiGetAllLegalMoves(botColor, b);
-    if (allMoves.length === 0) return null;
-
-    // 1. Opening Book
-    const maxBook = diff === 4 ? 8 : (diff === 3 ? 5 : (diff === 2 ? 3 : 1));
-    if (playedMoves.length < maxBook) {
-        const historyStr = playedMoves.map(m => aiMoveToString(m));
-        const matched = AI_OPENING_BOOK.filter(line => {
-            if (line.length <= historyStr.length) return false;
-            for (let i = 0; i < historyStr.length; i++) {
-                if (line[i] !== historyStr[i]) return false;
+function boardToFen(b, activeTurn) {
+    let fen = '';
+    for (let r = 0; r < 8; r++) {
+        let empty = 0;
+        for (let c = 0; c < 8; c++) {
+            const p = b[r][c];
+            if (!p) {
+                empty++;
+            } else {
+                if (empty > 0) { fen += empty; empty = 0; }
+                const ch = p.type;
+                fen += p.color === 'white' ? ch.toUpperCase() : ch.toLowerCase();
             }
-            return true;
-        });
-        if (matched.length > 0) {
-            const chosenLine = matched[Math.floor(Math.random() * matched.length)];
-            const bookMove = aiStringToMove(chosenLine[historyStr.length], botColor, b);
-            if (bookMove) return bookMove;
         }
+        if (empty > 0) fen += empty;
+        if (r < 7) fen += '/';
     }
-
-    // 2. ⚡ Sparky (~600 Elo): Depth 1 + 30% blunder probability
-    if (diff === 1) {
-        if (Math.random() < 0.30) {
-            return allMoves[Math.floor(Math.random() * allMoves.length)];
-        }
-        const scored = aiRootSearch(b, botColor, 1, false);
-        return (scored && scored.length > 0) ? scored[0].m : allMoves[0];
+    let castling = '';
+    if (b[7][4] && b[7][4].type === 'k' && !b[7][4].hasMoved) {
+        if (b[7][7] && b[7][7].type === 'r' && !b[7][7].hasMoved) castling += 'K';
+        if (b[7][0] && b[7][0].type === 'r' && !b[7][0].hasMoved) castling += 'Q';
     }
-
-    // 3. 🛡️ CyberKnight (~1200 Elo): Depth 2 + 12% probability of picking 2nd best move
-    if (diff === 2) {
-        const scored = aiRootSearch(b, botColor, 2, false);
-        if (scored && scored.length > 1 && Math.random() < 0.12) {
-            return scored[1].m;
-        }
-        return (scored && scored.length > 0) ? scored[0].m : allMoves[0];
+    if (b[0][4] && b[0][4].type === 'k' && !b[0][4].hasMoved) {
+        if (b[0][7] && b[0][7].type === 'r' && !b[0][7].hasMoved) castling += 'k';
+        if (b[0][0] && b[0][0].type === 'r' && !b[0][0].hasMoved) castling += 'q';
     }
+    if (!castling) castling = '-';
+    const turnChar = activeTurn === 'white' ? 'w' : 'b';
+    const fullMove = Math.max(1, Math.floor((history ? history.length : 0) / 2) + 1);
+    return `${fen} ${turnChar} ${castling} - 0 ${fullMove}`;
+}
 
-    // 4. 👑 Difficult (VoltQueen): Depth 2 fast tactical search
-    if (diff === 3) {
-        const scored = aiRootSearch(b, botColor, 2, false);
-        if (scored && scored.length > 1 && Math.random() < 0.04 && (scored[0].score - scored[1].score < 35)) {
-            return scored[1].m;
-        }
-        return (scored && scored.length > 0) ? scored[0].m : allMoves[0];
+let sfWorker = null;
+let sfReady = false;
+let sfPendingCallback = null;
+
+function initStockfishWorker() {
+    if (sfWorker) return sfWorker;
+    try {
+        sfWorker = new Worker('stockfish.js');
+        sfWorker.onmessage = function(e) {
+            const line = typeof e.data === 'string' ? e.data : '';
+            if (line === 'uciok' || line === 'readyok') {
+                sfReady = true;
+            } else if (line.startsWith('bestmove ')) {
+                const parts = line.split(/\s+/);
+                const uciMove = parts[1];
+                const cb = sfPendingCallback;
+                sfPendingCallback = null;
+                if (cb) cb(uciMove);
+            }
+        };
+        sfWorker.onerror = function(err) {
+            console.warn('Stockfish worker error:', err);
+            const cb = sfPendingCallback;
+            sfPendingCallback = null;
+            if (cb) cb(null);
+        };
+        sfWorker.postMessage('uci');
+        sfWorker.postMessage('isready');
+    } catch (err) {
+        console.warn('Could not start Stockfish Web Worker:', err);
+        sfWorker = null;
     }
+    return sfWorker;
+}
 
-    // 5. ⚔️ ElectroKing (~2200 Elo): Depth 4 + Quiescence Search + MVV-LVA move ordering + Endgame King cornering
-    if (diff === 4) {
-        const scored = aiRootSearch(b, botColor, 4, true);
-        return (scored && scored.length > 0) ? scored[0].m : allMoves[0];
+function resetStockfishGame() {
+    sfPendingCallback = null;
+    if (sfWorker) {
+        sfWorker.postMessage('stop');
+        sfWorker.postMessage('ucinewgame');
+        sfWorker.postMessage('isready');
     }
-
-    return allMoves[0];
 }
 
 function make2PlayerAIMove() {
     if (isGameOver || isGamePaused || turn !== botSide) return;
     const allMoves = getAllLegalMoves(botSide, board);
     if (allMoves.length === 0) return;
-    
-    // Extract played move coordinates from history
-    const playedMoves = (history || []).map(h => h.lastMove).filter(Boolean);
-    const chosenMove = getCalibratedAIMove(difficulty, botSide, board, playedMoves);
-    const finalMove = chosenMove || allMoves[Math.floor(Math.random() * allMoves.length)];
-    
-    execute2PlayerMove(finalMove.from, finalMove.to);
+
+    const worker = initStockfishWorker();
+    if (!worker) {
+        const fallback = allMoves[Math.floor(Math.random() * allMoves.length)];
+        execute2PlayerMove(fallback.from, fallback.to);
+        return;
+    }
+
+    const sfConfig = {
+        1: { skill: 1, depth: 3, movetime: 250 },
+        2: { skill: 6, depth: 6, movetime: 450 },
+        3: { skill: 12, depth: 9, movetime: 700 },
+        4: { skill: 20, depth: 12, movetime: 1000 }
+    }[difficulty] || { skill: 6, depth: 6, movetime: 450 };
+
+    const fen = boardToFen(board, botSide);
+    sfPendingCallback = (uciMove) => {
+        if (isGameOver || isGamePaused || turn !== botSide) return;
+        let chosen = null;
+        let promo = null;
+        if (uciMove && uciMove.length >= 4 && uciMove !== '(none)') {
+            const fromC = uciMove.charCodeAt(0) - 97;
+            const fromR = 8 - parseInt(uciMove[1], 10);
+            const toC = uciMove.charCodeAt(2) - 97;
+            const toR = 8 - parseInt(uciMove[3], 10);
+            if (uciMove.length >= 5) promo = uciMove[4];
+            chosen = allMoves.find(m => m.from.r === fromR && m.from.c === fromC && m.to.r === toR && m.to.c === toC);
+        }
+        const finalMove = chosen || allMoves[Math.floor(Math.random() * allMoves.length)];
+        execute2PlayerMove(finalMove.from, finalMove.to, promo);
+    };
+
+    worker.postMessage(`setoption name Skill Level value ${sfConfig.skill}`);
+    worker.postMessage(`position fen ${fen}`);
+    worker.postMessage(`go depth ${sfConfig.depth} movetime ${sfConfig.movetime}`);
 }
 
 function addMoveHistoryNotation(from, to, piece, isCapture) {
