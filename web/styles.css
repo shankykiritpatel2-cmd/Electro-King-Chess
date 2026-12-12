@@ -35,8 +35,8 @@
     --yellow: #ffd166;         /* Electric Voltage Gold */
     --yellow-glow: rgba(255, 209, 102, 0.45);
     
-    --board-dark: #120e2e;     /* Deep Cyber Indigo */
-    --board-light: rgba(0, 245, 212, 0.08); /* Cyber Light Tile */
+    --board-dark: #10162f;     /* High-Contrast Cyber Indigo */
+    --board-light: #355070;    /* Daylight-Visible Slate Cyan */
     --board-frame-bg: linear-gradient(145deg, #1b143a 0%, #0f0a24 50%, #070414 100%);
     --board-frame-border: #00f5d4;
     
@@ -63,8 +63,8 @@ body.theme-cyber {
     --accent-glow: rgba(255, 0, 84, 0.45);
     --yellow: #ffd166;
     --yellow-glow: rgba(255, 209, 102, 0.45);
-    --board-dark: #120e2e;
-    --board-light: rgba(0, 245, 212, 0.08);
+    --board-dark: #10162f;
+    --board-light: #355070;
     --board-frame-bg: linear-gradient(145deg, #1b143a 0%, #0f0a24 50%, #070414 100%);
     --board-frame-border: #00f5d4;
     --panel-bg: rgba(16, 12, 38, 0.92);
@@ -83,8 +83,8 @@ body.theme-obsidian {
     --secondary-glow: rgba(114, 9, 183, 0.45);
     --accent: #f72585;
     --accent-glow: rgba(247, 37, 133, 0.45);
-    --board-dark: #0d0a14;
-    --board-light: rgba(76, 201, 240, 0.08);
+    --board-dark: #0d111d;
+    --board-light: #36415c;
     --board-frame-bg: linear-gradient(145deg, #1f222d 0%, #11131a 50%, #08090d 100%);
     --board-frame-border: #4cc9f0;
     --panel-bg: rgba(12, 15, 24, 0.92);
@@ -103,8 +103,8 @@ body.theme-gold {
     --secondary-glow: rgba(255, 159, 28, 0.45);
     --accent: #e63946;
     --accent-glow: rgba(230, 57, 70, 0.45);
-    --board-dark: #1b1306;
-    --board-light: rgba(255, 209, 102, 0.09);
+    --board-dark: #241908;
+    --board-light: #6b532c;
     --board-frame-bg: linear-gradient(145deg, #2b1f0c 0%, #160f06 50%, #0d0903 100%);
     --board-frame-border: #ffd166;
     --panel-bg: rgba(20, 14, 6, 0.92);
@@ -123,8 +123,8 @@ body.theme-matrix, body.theme-wood {
     --secondary-glow: rgba(0, 245, 212, 0.45);
     --accent: #ff0054;
     --accent-glow: rgba(255, 0, 84, 0.45);
-    --board-dark: #07170c;
-    --board-light: rgba(0, 255, 102, 0.08);
+    --board-dark: #081c10;
+    --board-light: #1e4d30;
     --board-frame-bg: linear-gradient(145deg, #0e2917 0%, #07170c 50%, #030d07 100%);
     --board-frame-border: #00ff66;
     --panel-bg: rgba(6, 18, 10, 0.92);

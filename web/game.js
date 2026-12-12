@@ -234,7 +234,7 @@ const PIECE_SVGS = {
     b: (fill, stroke) => `<svg viewBox="0 0 45 45"><g fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="22.5" cy="7.5" r="2.3"/><path d="M 16,28 C 14.5,23 15.5,16 22.5,10.5 C 29.5,16 30.5,23 29,28 Z"/><path d="M 19,17 L 26,23" stroke="${stroke}" stroke-width="2.2"/><path d="M 15,31 L 30,31 L 32,35 L 13,35 Z"/><path d="M 10,39 L 35,39 L 33,35 L 12,35 Z"/></g></svg>`,
     r: (fill, stroke) => `<svg viewBox="0 0 45 45"><g fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z"/><path d="M 12,36 L 12,32 L 33,32 L 33,36 L 12,36 z"/><path d="M 11,14 L 11,9 L 15,9 L 15,11 L 20,11 L 20,9 L 25,9 L 25,11 L 30,11 L 30,9 L 34,9 L 34,14 L 31,17 L 14,17 L 11,14 z"/><path d="M 31,17 L 31,29.5 L 14,29.5 L 14,17 L 31,17 z"/><path d="M 14,29.5 L 11,32 L 34,32 L 31,29.5 L 14,29.5 z"/></g></svg>`,
     q: (fill, stroke) => `<svg viewBox="0 0 45 45"><g fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M 9,26 C 17.5,24.5 30,24.5 36,26 L 38.5,13.5 L 31,25 L 22.5,10 L 14,25 L 6.5,13.5 L 9,26 z"/><path d="M 9,26 C 9,28 10.5,28 11.5,30 C 12.5,31.5 12.5,31 12,33.5 C 10.5,34.5 11,36 11,36 C 12,37 14,37.5 15.5,37 C 17,36.5 19.5,36.5 22.5,36.5 C 25.5,36.5 28,36.5 29.5,37 C 31,37.5 33,37 34,36 C 34,36 34.5,34.5 33,33.5 C 32.5,31 32.5,31.5 33.5,30 C 34.5,28 36,28 36,26 C 27.5,24.5 17.5,24.5 9,26 z"/><path d="M 11.5,30 C 15,29 30,29 33.5,30"/><path d="M 12,33.5 C 18,32.5 27,32.5 33,33.5"/><circle cx="6" cy="12" r="2" fill="${stroke}"/><circle cx="14" cy="9" r="2" fill="${stroke}"/><circle cx="22.5" cy="6" r="2" fill="${stroke}"/><circle cx="31" cy="9" r="2" fill="${stroke}"/><circle cx="39" cy="12" r="2" fill="${stroke}"/></g></svg>`,
-    k: (fill, stroke) => `<svg viewBox="0 0 45 45"><g fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M 22.5,5 L 22.5,12 M 19,8.5 L 26,8.5" stroke-width="2.4"/><path d="M 11.5,28 C 8.5,23 11,16.5 16.5,16.5 C 19.5,16.5 21.5,18.5 22.5,20.5 C 23.5,18.5 25.5,16.5 28.5,16.5 C 34,16.5 36.5,23 33.5,28 Z"/><path d="M 13,28 L 32,28 L 34,33 L 11,33 Z"/><path d="M 9.5,38.5 L 35.5,38.5 L 34,33 L 11,33 Z"/></g></svg>`
+    k: (fill, stroke) => `<svg viewBox="0 0 45 45"><g fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M 22.5,1.5 L 22.5,10 M 18.5,5.5 L 26.5,5.5" stroke-width="2.5"/><path d="M 11,28 C 7.5,22 10.5,14 16.5,14 C 19.5,14 21.5,16.5 22.5,19 C 23.5,16.5 25.5,14 28.5,14 C 34.5,14 37.5,22 34,28 Z"/><path d="M 12.5,28 L 32.5,28 L 34.5,34 L 10.5,34 Z"/><path d="M 9,41 L 36,41 L 34.5,34 L 10.5,34 Z"/></g></svg>`
 };
 
 function getPieceSvg(color, type) {
@@ -1359,10 +1359,10 @@ function getCalibratedAIMove(diff, botColor, b, playedMoves = []) {
         return (scored && scored.length > 0) ? scored[0].m : allMoves[0];
     }
 
-    // 4. 👑 VoltQueen (~1700 Elo): Depth 3 + 6% inaccuracy when evaluation is close (<45 cp)
+    // 4. 👑 Difficult (VoltQueen): Depth 2 fast tactical search
     if (diff === 3) {
-        const scored = aiRootSearch(b, botColor, 3, false);
-        if (scored && scored.length > 1 && Math.random() < 0.06 && (scored[0].score - scored[1].score < 45)) {
+        const scored = aiRootSearch(b, botColor, 2, false);
+        if (scored && scored.length > 1 && Math.random() < 0.04 && (scored[0].score - scored[1].score < 35)) {
             return scored[1].m;
         }
         return (scored && scored.length > 0) ? scored[0].m : allMoves[0];
@@ -1399,6 +1399,23 @@ function addMoveHistoryNotation(from, to, piece, isCapture) {
     
     moveHistoryNotation.push(notation);
     renderMoveHistoryChips();
+
+    // Check for 10 identical moves (5 repetitions of the same 2-ply cycle)
+    const len = moveHistoryNotation.length;
+    if (len >= 10 && !isGameOver) {
+        const isTenIdentical =
+            moveHistoryNotation[len - 1] === moveHistoryNotation[len - 5] &&
+            moveHistoryNotation[len - 2] === moveHistoryNotation[len - 6] &&
+            moveHistoryNotation[len - 5] === moveHistoryNotation[len - 9] &&
+            moveHistoryNotation[len - 6] === moveHistoryNotation[len - 10];
+        if (isTenIdentical) {
+            const drawModalEl = document.getElementById('draw-modal');
+            const drawDescEl = document.getElementById('draw-modal-desc');
+            if (drawDescEl) drawDescEl.textContent = '10 identical moves detected! Would you like to declare a Draw?';
+            if (drawModalEl) drawModalEl.classList.remove('hidden');
+            showToast('🤝 10 identical moves! You can declare a Draw.', 'info', 5000);
+        }
+    }
 }
 
 function renderMoveHistoryChips() {
@@ -1606,10 +1623,18 @@ function pauseGame() {
     if (banner && isMatchActive && (currentTab === 'arena' || currentTab === 'battle')) {
         banner.textContent = 'Match Paused ⏸️';
     }
+    const pIcon = document.getElementById('pause-toggle-icon');
+    const pTxt = document.getElementById('pause-toggle-txt');
+    if (pIcon) pIcon.textContent = '▶️';
+    if (pTxt) pTxt.textContent = 'Resume';
 }
 
 function resumeGame() {
     isGamePaused = false;
+    const pIcon = document.getElementById('pause-toggle-icon');
+    const pTxt = document.getElementById('pause-toggle-txt');
+    if (pIcon) pIcon.textContent = '⏸️';
+    if (pTxt) pTxt.textContent = 'Pause';
     updateHUD();
     if (matchClockLimit > 0 && isMatchActive && !isGameOver) {
         resumeClockTicker();
@@ -5150,6 +5175,23 @@ window.addEventListener('DOMContentLoaded', () => {
         androidRewardBtn.addEventListener('click', () => {
             if (window.AndroidBridge && typeof window.AndroidBridge.showRewardedAd === 'function') {
                 window.AndroidBridge.showRewardedAd('points');
+            }
+        });
+    }
+
+    // Pause / Resume Toggle Button
+    const pauseToggleBtn = document.getElementById('pause-resume-toggle-btn');
+    if (pauseToggleBtn) {
+        pauseToggleBtn.addEventListener('click', () => {
+            if (!isMatchActive || isGameOver) return;
+            if (isGamePaused) {
+                resumeGame();
+                const pModal = document.getElementById('pause-modal');
+                if (pModal) pModal.classList.add('hidden');
+            } else {
+                pauseGame();
+                const pModal = document.getElementById('pause-modal');
+                if (pModal) pModal.classList.remove('hidden');
             }
         });
     }
