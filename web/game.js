@@ -1515,6 +1515,9 @@ function showReplayMove(index) {
 
 function returnToLiveGame() {
     replayIndex = -1;
+    isGamePaused = false;
+    isGameOver = false;
+    isMatchActive = true;
     const banner = document.getElementById('replay-notice-banner');
     if (banner) banner.classList.add('hidden');
     renderMoveHistoryChips();
@@ -4503,6 +4506,9 @@ function startNew2PlayerGame() {
     }
     
     replayIndex = -1;
+    isGamePaused = false;
+    isGameOver = false;
+    isMatchActive = true;
     const repBanner = document.getElementById('replay-notice-banner');
     if (repBanner) repBanner.classList.add('hidden');
     renderMoveHistoryChips();
@@ -4627,8 +4633,12 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
     const rankBadge = document.getElementById('player-rank-badge');
 
     let players = [];
-    if (typeof fbLoadLeaderboard === 'function' && isFirebaseReady) {
-        players = await fbLoadLeaderboard(currentLeaderboardSort, 50);
+    if (typeof fbLoadLeaderboard === 'function') {
+        if (isFirebaseReady) {
+            players = await fbLoadLeaderboard(currentLeaderboardSort, 50);
+        } else {
+            setTimeout(() => renderLeaderboardUI(currentLeaderboardSort), 900);
+        }
     }
     if (!players || players.length === 0) {
         const db = typeof getAccountsDB === 'function' ? getAccountsDB() : [];
@@ -5221,23 +5231,6 @@ window.addEventListener('DOMContentLoaded', () => {
         androidRewardBtn.addEventListener('click', () => {
             if (window.AndroidBridge && typeof window.AndroidBridge.showRewardedAd === 'function') {
                 window.AndroidBridge.showRewardedAd('points');
-            }
-        });
-    }
-
-    // Pause / Resume Toggle Button
-    const pauseToggleBtn = document.getElementById('pause-resume-toggle-btn');
-    if (pauseToggleBtn) {
-        pauseToggleBtn.addEventListener('click', () => {
-            if (!isMatchActive || isGameOver) return;
-            if (isGamePaused) {
-                resumeGame();
-                const pModal = document.getElementById('pause-modal');
-                if (pModal) pModal.classList.add('hidden');
-            } else {
-                pauseGame();
-                const pModal = document.getElementById('pause-modal');
-                if (pModal) pModal.classList.remove('hidden');
             }
         });
     }
