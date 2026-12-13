@@ -5400,9 +5400,40 @@ window.addEventListener('DOMContentLoaded', () => {
         updateHUD();
         draw2PlayerBoard();
 
+        const copyBar = document.getElementById('online-room-copy-bar');
+        const codeDisp = document.getElementById('online-room-code-display');
+        const copyBtn = document.getElementById('online-copy-code-btn');
+        if (copyBar) copyBar.classList.remove('hidden');
+        if (codeDisp) codeDisp.value = code;
+        if (copyBtn) {
+            copyBtn.onclick = () => {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(code).then(() => showToast(`📋 Room Code ${code} copied!`, 'success'));
+                } else if (codeDisp) {
+                    codeDisp.select();
+                    document.execCommand('copy');
+                    showToast(`📋 Room Code ${code} copied!`, 'success');
+                }
+            };
+        }
+
         if (typeof fbListenOnlineRoom === 'function') {
             onlineUnsubscribe = fbListenOnlineRoom(code, (data) => {
                 if (!data || gameMode !== 'online' || onlineRoomCode !== code) return;
+                if (data.status === 'abandoned' && !isGameOver) {
+                    isGameOver = true;
+                    isMatchActive = false;
+                    const iWon = data.winnerSide === onlineMySide;
+                    if (iWon) {
+                        playerProfile.wins = (playerProfile.wins || 0) + 1;
+                        playerProfile.matches = (playerProfile.matches || 0) + 1;
+                        playerProfile.points = (playerProfile.points || 0) + 50;
+                        saveProfile();
+                        showGameOverModal('Opponent left the match! You win by forfeit!', playerProfile.name || 'You');
+                        audio.victory();
+                    }
+                    return;
+                }
                 if (data.movesCount > onlineLastSyncedMoves && data.lastMove) {
                     onlineLastSyncedMoves = data.movesCount;
                     if (turn !== onlineMySide) {

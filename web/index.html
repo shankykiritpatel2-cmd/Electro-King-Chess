@@ -440,6 +440,13 @@
                         <span class="action-txt">Menu<kbd class="pc-kbd">Esc</kbd></span>
                     </button>
                 </div>
+
+                <!-- ONLINE ROOM CODE COPY BAR (SHOWN AT BOTTOM IN ONLINE FRIEND MATCH) -->
+                <div id="online-room-copy-bar" class="hidden" style="display:flex; align-items:center; gap:8px; margin-top:8px; padding:8px 12px; background:rgba(0,245,212,0.08); border:1px solid var(--primary); border-radius:10px; width:100%; max-width:420px;">
+                    <span style="font-size:0.78rem; color:var(--text-muted); font-weight:700;">Room Code:</span>
+                    <input type="text" id="online-room-code-display" readonly style="flex:1; background:#0b0e18; border:1px solid rgba(255,255,255,0.2); color:#fff; font-weight:800; text-align:center; padding:6px; border-radius:6px; font-size:0.9rem; letter-spacing:2px;">
+                    <button type="button" id="online-copy-code-btn" class="primary-btn btn-sm" style="padding:6px 12px; font-size:0.78rem;">📋 Copy</button>
+                </div>
             </section>
 
             <!-- TAB 3: 5 DAILY PUZZLES -->

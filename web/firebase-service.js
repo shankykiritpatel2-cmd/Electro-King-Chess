@@ -504,6 +504,19 @@ function fbListenOnlineRoom(code, onUpdate) {
     });
 }
 
+async function fbLeaveOnlineRoom(code, leaverSide) {
+    if (!isFirebaseReady || !fbDb || !code) return;
+    const ref = fbDb.collection('rooms').doc(String(code));
+    try {
+        await ref.update({
+            status: 'abandoned',
+            winnerSide: leaverSide === 'white' ? 'black' : 'white',
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        setTimeout(() => { ref.delete().catch(() => {}); }, 3000);
+    } catch (e) {}
+}
+
 async function fbLoadLeaderboard(sortBy = 'points', maxResults = 50) {
     if (!isFirebaseReady || !fbDb) return [];
     const field = (sortBy === 'wins' || sortBy === 'playTimeSeconds') ? sortBy : 'points';
