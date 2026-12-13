@@ -919,7 +919,34 @@ function handle2PlayerSquareClick(r, c) {
     }
 }
 
-function execute2PlayerMove(from, to, promoPiece = null) {
+let onlineRoomCode = null;
+let onlineMySide = 'white';
+let onlineUnsubscribe = null;
+let onlineLastSyncedMoves = 0;
+
+function checkDailyLoginStreak() {
+    try {
+        const today = getTodayKolkataDateStr();
+        const lastDate = localStorage.getItem('electro_last_login_date') || '';
+        if (lastDate === today) return;
+        let streak = parseInt(localStorage.getItem('electro_login_streak') || '0', 10);
+        const yest = new Date();
+        yest.setDate(yest.getDate() - 1);
+        const yestStr = yest.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        streak = (lastDate === yestStr) ? (streak + 1) : 1;
+        localStorage.setItem('electro_last_login_date', today);
+        localStorage.setItem('electro_login_streak', String(streak));
+        const bonus = 25 + Math.min(streak, 7) * 10;
+        playerProfile.points = (playerProfile.points || 0) + bonus;
+        saveProfile();
+        renderMainMenuUI();
+        setTimeout(() => {
+            showToast(`🔥 Daily Login Streak: Day ${streak}! +${bonus} pts`, 'success', 5000);
+        }, 1200);
+    } catch (e) {}
+}
+
+function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = false) {
     const movingPiece = board[from.r][from.c];
     if (!movingPiece) return;
     
@@ -972,6 +999,11 @@ function execute2PlayerMove(from, to, promoPiece = null) {
     const finalPiece = effectivePromo ? { type: effectivePromo, color: movingPiece.color, hasMoved: true } : { ...movingPiece, hasMoved: true };
     board[to.r][to.c] = finalPiece;
     board[from.r][from.c] = null;
+
+    if (gameMode === 'online' && !isRemoteOnlineMove && onlineRoomCode && typeof fbSendOnlineMove === 'function') {
+        onlineLastSyncedMoves = history.length;
+        fbSendOnlineMove(onlineRoomCode, { from, to, promo: effectivePromo || null }, history.length);
+    }
     
     lastMove = { from, to, piece: finalPiece };
     addMoveHistoryNotation(from, to, finalPiece, capturedPiece !== null);
@@ -5319,6 +5351,7 @@ window.addEventListener('DOMContentLoaded', () => {
     applyTheme(electroSettings.theme);
     syncSettingsCheckboxes();
     loadProfile();
+    checkDailyLoginStreak();
     setupEventListeners();
     initFirstLaunchConsent();
     initWebAdSense();
@@ -5329,6 +5362,78 @@ window.addEventListener('DOMContentLoaded', () => {
         androidRewardBtn.addEventListener('click', () => {
             if (window.AndroidBridge && typeof window.AndroidBridge.showRewardedAd === 'function') {
                 window.AndroidBridge.showRewardedAd('points');
+            }
+        });
+    }
+
+    // Online Friend Match (Create & Join Room)
+    const createRoomBtn = document.getElementById('online-create-room-btn');
+    const joinRoomBtn = document.getElementById('online-join-room-btn');
+    const roomCodeInput = document.getElementById('online-room-code-input');
+
+    function startOnlineMatch(code, mySide, oppName) {
+        if (onlineUnsubscribe) { onlineUnsubscribe(); onlineUnsubscribe = null; }
+        gameMode = 'online';
+        onlineRoomCode = code;
+        onlineMySide = mySide;
+        onlineLastSyncedMoves = 0;
+        isManualFlipped = (mySide === 'black');
+        playerNames.white = mySide === 'white' ? (playerProfile.name || 'You') : (oppName || 'Friend');
+        playerNames.black = mySide === 'black' ? (playerProfile.name || 'You') : (oppName || 'Friend');
+        init2PlayerBoard();
+        isGamePaused = false;
+        isGameOver = false;
+        isMatchActive = true;
+        switchTab('arena');
+        updateHUD();
+        draw2PlayerBoard();
+
+        if (typeof fbListenOnlineRoom === 'function') {
+            onlineUnsubscribe = fbListenOnlineRoom(code, (data) => {
+                if (!data || gameMode !== 'online' || onlineRoomCode !== code) return;
+                if (data.movesCount > onlineLastSyncedMoves && data.lastMove) {
+                    onlineLastSyncedMoves = data.movesCount;
+                    if (turn !== onlineMySide) {
+                        execute2PlayerMove(data.lastMove.from, data.lastMove.to, data.lastMove.promo || null, true);
+                    }
+                }
+            });
+        }
+    }
+
+    if (createRoomBtn) {
+        createRoomBtn.addEventListener('click', async () => {
+            try {
+                if (typeof fbCreateOnlineRoom !== 'function' || !isFirebaseReady) {
+                    showToast('⚠️ Firebase is offline. Check your internet connection.', 'warning');
+                    return;
+                }
+                const code = await fbCreateOnlineRoom(playerProfile.name || 'Host');
+                showToast(`🌐 Room #${code} created! Share this code with your friend.`, 'success', 8000);
+                startOnlineMatch(code, 'white', 'Waiting for friend...');
+            } catch (e) {
+                showToast(`❌ ${e.message || 'Could not create room.'}`, 'error');
+            }
+        });
+    }
+
+    if (joinRoomBtn) {
+        joinRoomBtn.addEventListener('click', async () => {
+            const code = roomCodeInput ? roomCodeInput.value.trim() : '';
+            if (!code || code.length < 6) {
+                showToast('⚠️ Enter a valid 6-digit room code.', 'warning');
+                return;
+            }
+            try {
+                if (typeof fbJoinOnlineRoom !== 'function' || !isFirebaseReady) {
+                    showToast('⚠️ Firebase is offline. Check your internet connection.', 'warning');
+                    return;
+                }
+                const room = await fbJoinOnlineRoom(code, playerProfile.name || 'Friend');
+                showToast(`🤝 Joined Room #${code}! You play Black.`, 'success', 4000);
+                startOnlineMatch(code, 'black', room.hostName || 'Host');
+            } catch (e) {
+                showToast(`❌ ${e.message || 'Could not join room.'}`, 'error');
             }
         });
     }

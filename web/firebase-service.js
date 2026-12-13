@@ -459,6 +459,51 @@ async function fbSaveProfile(profile) {
     }
 }
 
+async function fbCreateOnlineRoom(hostName) {
+    if (!isFirebaseReady || !fbDb) throw new Error('Firebase is offline.');
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    await fbDb.collection('rooms').doc(code).set({
+        code,
+        hostName: hostName || 'Host',
+        guestName: '',
+        status: 'waiting',
+        movesCount: 0,
+        lastMove: null,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    return code;
+}
+
+async function fbJoinOnlineRoom(code, guestName) {
+    if (!isFirebaseReady || !fbDb) throw new Error('Firebase is offline.');
+    const clean = String(code || '').trim();
+    const ref = fbDb.collection('rooms').doc(clean);
+    const doc = await ref.get();
+    if (!doc.exists) throw new Error('Room #' + clean + ' not found.');
+    await ref.update({
+        guestName: guestName || 'Friend',
+        status: 'active',
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    return doc.data();
+}
+
+async function fbSendOnlineMove(code, moveObj, movesCount) {
+    if (!isFirebaseReady || !fbDb || !code) return;
+    await fbDb.collection('rooms').doc(String(code)).update({
+        lastMove: moveObj,
+        movesCount: movesCount,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    }).catch(() => {});
+}
+
+function fbListenOnlineRoom(code, onUpdate) {
+    if (!isFirebaseReady || !fbDb || !code) return null;
+    return fbDb.collection('rooms').doc(String(code)).onSnapshot(doc => {
+        if (doc.exists && typeof onUpdate === 'function') onUpdate(doc.data());
+    });
+}
+
 async function fbLoadLeaderboard(sortBy = 'points', maxResults = 50) {
     if (!isFirebaseReady || !fbDb) return [];
     const field = (sortBy === 'wins' || sortBy === 'playTimeSeconds') ? sortBy : 'points';
