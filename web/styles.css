@@ -3552,9 +3552,37 @@ body.is-android .android-only-widget {
     box-sizing: border-box;
 }
 
+.bot-card,
+.quick-bot-btn {
+    color: #ffffff !important;
+}
+.bot-card-name,
+.quick-bot-name {
+    color: #ffffff !important;
+    font-weight: 800;
+}
+.bot-card-rating,
+.quick-bot-elo {
+    color: #cbd5e1 !important;
+}
+
 .is-android .pc-only-widget,
 .is-mobile .pc-only-widget,
-body.is-android .pc-only-widget,
+body.bot-card,
+.quick-bot-btn {
+    color: #ffffff !important;
+}
+.bot-card-name,
+.quick-bot-name {
+    color: #ffffff !important;
+    font-weight: 800;
+}
+.bot-card-rating,
+.quick-bot-elo {
+    color: #cbd5e1 !important;
+}
+
+.is-android .pc-only-widget,
 body.is-mobile .pc-only-widget {
     display: none !important;
 }

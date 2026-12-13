@@ -1447,7 +1447,19 @@ function make2PlayerAIMove() {
     }[difficulty] || { skill: 6, depth: 6, movetime: 450 };
 
     const fen = boardToFen(board, botSide);
+    let sfHandled = false;
+    const sfFallbackTimer = setTimeout(() => {
+        if (sfHandled || isGameOver || isGamePaused || turn !== botSide) return;
+        sfHandled = true;
+        sfPendingCallback = null;
+        const fallback = allMoves[Math.floor(Math.random() * allMoves.length)];
+        execute2PlayerMove(fallback.from, fallback.to);
+    }, 1500);
+
     sfPendingCallback = (uciMove) => {
+        if (sfHandled) return;
+        sfHandled = true;
+        clearTimeout(sfFallbackTimer);
         if (isGameOver || isGamePaused || turn !== botSide) return;
         let chosen = null;
         let promo = null;
