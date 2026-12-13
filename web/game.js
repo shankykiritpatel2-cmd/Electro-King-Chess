@@ -3443,16 +3443,114 @@ function setupEventListeners() {
             renderCurrentPuzzle();
         });
     }
+// Stockfish-Verified Infinite Puzzle Generator
+function generateRandomMateCandidateFen() {
+    const b = Array(8).fill(null).map(() => Array(8).fill(null));
+    const rand = (n) => Math.floor(Math.random() * n);
+    // Place Black King on edge/corner for clean tactical mates
+    const bkR = rand(2) === 0 ? 0 : 7;
+    const bkC = rand(8);
+    b[bkR][bkC] = { type: 'k', color: 'black', hasMoved: true };
+
+    // Place White King at safe distance
+    let wkR, wkC;
+    do {
+        wkR = rand(8);
+        wkC = rand(8);
+    } while (Math.abs(wkR - bkR) <= 1 && Math.abs(wkC - bkC) <= 1);
+    b[wkR][wkC] = { type: 'k', color: 'white', hasMoved: true };
+
+    // Place 2 White attacking pieces (Queen/Rook/Bishop/Knight)
+    const attackers = Math.random() < 0.5 ? ['q', 'r'] : (Math.random() < 0.5 ? ['r', 'r'] : ['q', 'n']);
+    attackers.forEach(type => {
+        let r, c;
+        do {
+            r = rand(8);
+            c = rand(8);
+        } while (b[r][c] !== null);
+        b[r][c] = { type, color: 'white', hasMoved: true };
+    });
+
+    // Optional Black pawn/defender
+    if (Math.random() < 0.6) {
+        let pr, pc;
+        const pRow = bkR === 0 ? 1 : 6;
+        pc = Math.min(7, Math.max(0, bkC + (rand(3) - 1)));
+        if (!b[pRow][pc]) b[pRow][pc] = { type: 'p', color: 'black', hasMoved: true };
+    }
+
+    if (isKingInCheck('black', b) || isKingInCheck('white', b)) return null;
+    return boardToFen(b, 'white');
+}
+
+function generateStockfishInfinitePuzzle(callback) {
+    const worker = initStockfishWorker();
+    if (!worker) { callback(null); return; }
+    let attempts = 0;
+    const tryNext = () => {
+        if (attempts++ >= 18) { callback(null); return; }
+        const fen = generateRandomMateCandidateFen();
+        if (!fen) { tryNext(); return; }
+
+        let matePv = null;
+        const origOnMsg = worker.onmessage;
+        worker.onmessage = (e) => {
+            const line = typeof e.data === 'string' ? e.data : '';
+            if (line.includes('score mate 1 ') && line.includes(' pv ')) {
+                const pvIdx = line.indexOf(' pv ');
+                const pvMoves = line.slice(pvIdx + 4).trim().split(/\s+/);
+                if (pvMoves.length >= 1 && pvMoves[0].length >= 4) {
+                    matePv = pvMoves[0];
+                }
+            } else if (line.startsWith('bestmove ')) {
+                worker.onmessage = origOnMsg;
+                if (matePv) {
+                    const fc = matePv.charCodeAt(0) - 97;
+                    const fr = 8 - parseInt(matePv[1], 10);
+                    const tc = matePv.charCodeAt(2) - 97;
+                    const tr = 8 - parseInt(matePv[3], 10);
+                    callback({
+                        id: 'sf_inf_' + Date.now(),
+                        title: 'Stockfish Infinite Mate',
+                        category: 'Stockfish Generated',
+                        difficulty: 'Mate in 1',
+                        level: 'Infinite',
+                        turn: '⚪ White to move — Find Checkmate in 1',
+                        fen: fen,
+                        moves: [{ from: { r: fr, c: fc }, to: { r: tr, c: tc } }],
+                        points: 30,
+                        hints: ['Look for a forcing checkmate in 1 move!', 'Use your Queen or Rook to trap the Black King.']
+                    });
+                } else {
+                    tryNext();
+                }
+            }
+        };
+        worker.postMessage(`position fen ${fen}`);
+        worker.postMessage('go depth 3 movetime 180');
+    };
+    tryNext();
+}
+
     if (puzzleNextBtn) {
         puzzleNextBtn.addEventListener('click', () => {
             pzCurrentStep = 0;
             pzHintLevel = 0;
-            if (pzMode === 'practice') {
-                selectRandomPracticePuzzle(pzPracticeDiff);
+            if (currentPuzzleIdx >= PUZZLES.length - 1) {
+                showToast('⚡ Generating new Stockfish puzzle...', 'info', 2500);
+                generateStockfishInfinitePuzzle((sfPz) => {
+                    if (sfPz) {
+                        PUZZLES.push(sfPz);
+                        currentPuzzleIdx = PUZZLES.length - 1;
+                    } else {
+                        currentPuzzleIdx = (currentPuzzleIdx + 1) % PUZZLES.length;
+                    }
+                    renderCurrentPuzzle();
+                });
             } else {
                 currentPuzzleIdx = (currentPuzzleIdx + 1) % PUZZLES.length;
+                renderCurrentPuzzle();
             }
-            renderCurrentPuzzle();
         });
     }
     if (puzzleResetBtn) {
