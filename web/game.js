@@ -3058,6 +3058,10 @@ function setupEventListeners() {
     const undoBtn = document.getElementById('undo-btn');
     if (undoBtn) {
         undoBtn.addEventListener('click', () => {
+            if (gameMode === 'online') {
+                showToast('⚠️ Undo is disabled in Online Friend Match.', 'warning');
+                return;
+            }
             if (history.length === 0 || isGameOver || isGamePaused) return;
             if (replayIndex !== -1) returnToLiveGame();
             
