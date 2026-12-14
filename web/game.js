@@ -4644,7 +4644,7 @@ function startNew2PlayerGame() {
         if (oppSub) oppSub.textContent = `AI Bot • ${bot.rating}`;
         if (myAvatar) myAvatar.textContent = '👑';
         if (myTag) myTag.textContent = pName;
-        if (mySub) mySub.textContent = 'Grandmaster';
+        if (mySub) mySub.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Player';
     }
     
     replayIndex = -1;
@@ -5383,7 +5383,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const joinRoomBtn = document.getElementById('online-join-room-btn');
     const roomCodeInput = document.getElementById('online-room-code-input');
 
-    function startOnlineMatch(code, mySide, oppName) {
+    function startOnlineMatch(code, mySide, oppName, oppAvatarUrl = '') {
         if (onlineUnsubscribe) { onlineUnsubscribe(); onlineUnsubscribe = null; }
         gameMode = 'online';
         onlineRoomCode = code;
@@ -5399,6 +5399,20 @@ window.addEventListener('DOMContentLoaded', () => {
         switchTab('arena');
         updateHUD();
         draw2PlayerBoard();
+
+        const updateOppUI = (name, avatarUrl) => {
+            const oppTag = document.getElementById('opponent-name-tag');
+            const oppSub = document.getElementById('opponent-sub-tag');
+            const oppAvatar = document.getElementById('top-player-avatar');
+            if (oppTag && name) oppTag.textContent = name;
+            if (oppSub) oppSub.textContent = 'Online Friend';
+            if (oppAvatar) {
+                oppAvatar.innerHTML = avatarUrl
+                    ? `<img src="${avatarUrl}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`
+                    : '👑';
+            }
+        };
+        updateOppUI(oppName, oppAvatarUrl);
 
         const copyBar = document.getElementById('online-room-copy-bar');
         const codeDisp = document.getElementById('online-room-code-display');
@@ -5420,6 +5434,9 @@ window.addEventListener('DOMContentLoaded', () => {
         if (typeof fbListenOnlineRoom === 'function') {
             onlineUnsubscribe = fbListenOnlineRoom(code, (data) => {
                 if (!data || gameMode !== 'online' || onlineRoomCode !== code) return;
+                const liveOppName = onlineMySide === 'white' ? data.guestName : data.hostName;
+                const liveOppAvatar = onlineMySide === 'white' ? data.guestAvatarUrl : data.hostAvatarUrl;
+                if (liveOppName) updateOppUI(liveOppName, liveOppAvatar || '');
                 if (data.status === 'abandoned' && !isGameOver) {
                     isGameOver = true;
                     isMatchActive = false;
@@ -5451,9 +5468,9 @@ window.addEventListener('DOMContentLoaded', () => {
                     showToast('⚠️ Firebase is offline. Check your internet connection.', 'warning');
                     return;
                 }
-                const code = await fbCreateOnlineRoom(playerProfile.name || 'Host');
+                const code = await fbCreateOnlineRoom(playerProfile.name || 'Host', playerProfile.avatarUrl || '');
                 showToast(`🌐 Room #${code} created! Share this code with your friend.`, 'success', 8000);
-                startOnlineMatch(code, 'white', 'Waiting for friend...');
+                startOnlineMatch(code, 'white', 'Waiting for friend...', '');
             } catch (e) {
                 showToast(`❌ ${e.message || 'Could not create room.'}`, 'error');
             }
@@ -5472,9 +5489,9 @@ window.addEventListener('DOMContentLoaded', () => {
                     showToast('⚠️ Firebase is offline. Check your internet connection.', 'warning');
                     return;
                 }
-                const room = await fbJoinOnlineRoom(code, playerProfile.name || 'Friend');
+                const room = await fbJoinOnlineRoom(code, playerProfile.name || 'Friend', playerProfile.avatarUrl || '');
                 showToast(`🤝 Joined Room #${code}! You play Black.`, 'success', 4000);
-                startOnlineMatch(code, 'black', room.hostName || 'Host');
+                startOnlineMatch(code, 'black', room.hostName || 'Host', room.hostAvatarUrl || '');
             } catch (e) {
                 showToast(`❌ ${e.message || 'Could not join room.'}`, 'error');
             }

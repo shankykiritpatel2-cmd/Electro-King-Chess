@@ -459,22 +459,24 @@ async function fbSaveProfile(profile) {
     }
 }
 
-async function fbCreateOnlineRoom(hostName) {
+async function fbCreateOnlineRoom(hostName, hostAvatarUrl = '') {
     if (!isFirebaseReady || !fbDb) throw new Error('Firebase is offline.');
     const code = String(Math.floor(100000 + Math.random() * 900000));
     await fbDb.collection('rooms').doc(code).set({
         code,
         hostName: hostName || 'Host',
+        hostAvatarUrl: hostAvatarUrl || '',
         guestName: '',
+        guestAvatarUrl: '',
         status: 'waiting',
         movesCount: 0,
         lastMove: null,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        clientTs: Date.now()
     });
     return code;
 }
 
-async function fbJoinOnlineRoom(code, guestName) {
+async function fbJoinOnlineRoom(code, guestName, guestAvatarUrl = '') {
     if (!isFirebaseReady || !fbDb) throw new Error('Firebase is offline.');
     const clean = String(code || '').trim();
     const ref = fbDb.collection('rooms').doc(clean);
@@ -482,8 +484,9 @@ async function fbJoinOnlineRoom(code, guestName) {
     if (!doc.exists) throw new Error('Room #' + clean + ' not found.');
     await ref.update({
         guestName: guestName || 'Friend',
+        guestAvatarUrl: guestAvatarUrl || '',
         status: 'active',
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        clientTs: Date.now()
     });
     return doc.data();
 }
@@ -493,7 +496,7 @@ async function fbSendOnlineMove(code, moveObj, movesCount) {
     await fbDb.collection('rooms').doc(String(code)).update({
         lastMove: moveObj,
         movesCount: movesCount,
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        clientTs: Date.now()
     }).catch(() => {});
 }
 
