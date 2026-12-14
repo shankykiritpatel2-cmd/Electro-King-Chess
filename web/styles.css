@@ -3552,6 +3552,19 @@ body.is-android .android-only-widget {
     box-sizing: border-box;
 }
 
+.player-avatar-badge {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+    max-height: 34px !important;
+    border-radius: 50% !important;
+    overflow: hidden !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
 .bot-card,
 .quick-bot-btn {
     color: #ffffff !important;
@@ -3568,7 +3581,20 @@ body.is-android .android-only-widget {
 
 .is-android .pc-only-widget,
 .is-mobile .pc-only-widget,
-body.bot-card,
+body.player-avatar-badge {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+    max-height: 34px !important;
+    border-radius: 50% !important;
+    overflow: hidden !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+.bot-card,
 .quick-bot-btn {
     color: #ffffff !important;
 }
