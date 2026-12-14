@@ -2852,6 +2852,7 @@ function switchTab(tabId) {
         if (turnWidget) turnWidget.style.display = 'none';
         pauseGame();
     } else if (tabId === 'arena' || tabId === 'battle') {
+        isGamePaused = false;
         if (turnWidget) turnWidget.style.display = 'flex';
         if (headerSub) headerSub.textContent = '2-Player Arena';
         draw2PlayerBoard();
