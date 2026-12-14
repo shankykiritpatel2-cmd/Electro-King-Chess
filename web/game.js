@@ -1770,6 +1770,8 @@ window.resumeGame = resumeGame;
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
         pauseGame();
+    } else if (isMatchActive && !isGameOver && (currentTab === 'arena' || currentTab === 'battle')) {
+        resumeGame();
     }
 });
 
