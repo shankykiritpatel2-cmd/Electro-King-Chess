@@ -5382,6 +5382,62 @@ window.addEventListener('DOMContentLoaded', () => {
     syncSettingsCheckboxes();
     loadProfile();
     checkDailyLoginStreak();
+
+    // Book-Style Intro (First Launch) & What's New (Once Per Update)
+    const APP_RELEASE_VERSION = '1.2.13';
+    const introSeen = localStorage.getItem('electro_intro_seen');
+    const lastSeenVer = localStorage.getItem('electro_last_seen_version');
+    const introModal = document.getElementById('intro-book-modal');
+    const whatsNewModal = document.getElementById('whats-new-modal');
+
+    if (!introSeen && introModal) {
+        const pages = [
+            { icon: '👑⚡', title: 'Welcome to Electro King', body: 'Think Smart. Play Strong. Rule the Board! Battle the official Stockfish AI across Easy, Medium, Difficult & Hard levels, or play Pass & Play.' },
+            { icon: '♟️✨', title: 'How to Play', body: 'Tap any piece to see legal move dots and red capture rings. Castling, En Passant, and Pawn Promotion are all supported.' },
+            { icon: '🌐🧩', title: 'Online Match & Tactics', body: 'Create a 6-digit Room Code in Play to challenge a friend live, and sharpen your skills with Daily 5 + Infinite Stockfish puzzles.' },
+            { icon: '🏆🔥', title: 'Ranks & Daily Streaks', body: 'Climb the Global Leaderboard by Points, Wins & Hours Played, and log in daily to claim streak bonus points!' }
+        ];
+        let pageIdx = 0;
+        const contentEl = document.getElementById('intro-book-page-content');
+        const dotsEl = document.getElementById('intro-book-dots');
+        const prevBtn = document.getElementById('intro-prev-btn');
+        const nextBtn = document.getElementById('intro-next-btn');
+
+        const renderIntroPage = () => {
+            const p = pages[pageIdx];
+            if (contentEl) {
+                contentEl.innerHTML = `<div style="font-size:2.6rem;margin-bottom:8px;">${p.icon}</div><h2 class="glow-text" style="margin-bottom:8px;">${p.title}</h2><p style="font-size:0.86rem;color:#cbd5e1;line-height:1.5;">${p.body}</p>`;
+            }
+            if (dotsEl) {
+                dotsEl.innerHTML = pages.map((_, i) => `<span style="width:8px;height:8px;border-radius:50%;background:${i === pageIdx ? 'var(--primary)' : 'rgba(255,255,255,0.25)'};display:inline-block;"></span>`).join('');
+            }
+            if (prevBtn) prevBtn.style.visibility = pageIdx === 0 ? 'hidden' : 'visible';
+            if (nextBtn) nextBtn.textContent = pageIdx === pages.length - 1 ? 'Get Started ⚡' : 'Next ▶';
+        };
+        renderIntroPage();
+        introModal.classList.remove('hidden');
+
+        if (prevBtn) prevBtn.onclick = () => { if (pageIdx > 0) { pageIdx--; renderIntroPage(); } };
+        if (nextBtn) nextBtn.onclick = () => {
+            if (pageIdx < pages.length - 1) {
+                pageIdx++;
+                renderIntroPage();
+            } else {
+                localStorage.setItem('electro_intro_seen', '1');
+                localStorage.setItem('electro_last_seen_version', APP_RELEASE_VERSION);
+                introModal.classList.add('hidden');
+            }
+        };
+    } else if (lastSeenVer !== APP_RELEASE_VERSION && whatsNewModal) {
+        whatsNewModal.classList.remove('hidden');
+        const wnClose = document.getElementById('whats-new-close-btn');
+        if (wnClose) {
+            wnClose.onclick = () => {
+                localStorage.setItem('electro_last_seen_version', APP_RELEASE_VERSION);
+                whatsNewModal.classList.add('hidden');
+            };
+        }
+    }
     setupEventListeners();
     initFirstLaunchConsent();
     initWebAdSense();

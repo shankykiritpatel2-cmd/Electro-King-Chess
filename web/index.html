@@ -1470,6 +1470,33 @@
         </div>
     </div>
 
+    <!-- BOOK-STYLE FIRST-LAUNCH INTRO MODAL (LEFT/RIGHT PAGES) -->
+    <div class="modal-overlay hidden" id="intro-book-modal" style="z-index: 9998;">
+        <div class="modal-card" style="max-width:420px; text-align:center;">
+            <div id="intro-book-page-content" style="min-height:190px; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:10px 6px;"></div>
+            <div id="intro-book-dots" style="display:flex; justify-content:center; gap:8px; margin:10px 0 14px;"></div>
+            <div style="display:flex; gap:10px;">
+                <button type="button" class="secondary-btn" id="intro-prev-btn" style="flex:1;">◀ Prev</button>
+                <button type="button" class="start-btn" id="intro-next-btn" style="flex:1;">Next ▶</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- WHAT'S NEW AFTER UPDATE MODAL (SHOWN ONCE PER VERSION) -->
+    <div class="modal-overlay hidden" id="whats-new-modal" style="z-index: 9997;">
+        <div class="modal-card" style="max-width:420px;">
+            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v1.2.13 ⚡</h2>
+            <p class="modal-sub" style="text-align:center;">Latest improvements &amp; fixes</p>
+            <ul style="font-size:0.84rem; color:#e2e8f0; line-height:1.6; padding-left:18px; margin:10px 0 16px;">
+                <li><b>Stockfish Engine:</b> Official Stockfish AI &amp; Infinite Stockfish Tactics puzzles.</li>
+                <li><b>Online Friend Match:</b> Play live with a 6-digit Room Code, bottom Copy box, and opponent profile sync.</li>
+                <li><b>Global Leaderboard:</b> Compete by Points, Wins &amp; Hours Played.</li>
+                <li><b>Book-Style Intro:</b> Swipeable left/right pages for new players.</li>
+            </ul>
+            <button type="button" class="start-btn" id="whats-new-close-btn" style="width:100%;">AWESOME! ⚡</button>
+        </div>
+    </div>
+
     <!-- IN-GAME TOAST NOTIFICATION CONTAINER -->
     <div id="toast-container" class="toast-container"></div>
 
