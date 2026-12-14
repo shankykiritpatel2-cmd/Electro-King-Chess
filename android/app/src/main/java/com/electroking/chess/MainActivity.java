@@ -57,7 +57,9 @@ public class MainActivity extends AppCompatActivity {
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        EdgeToEdge.enable(this);
+        try {
+            EdgeToEdge.enable(this);
+        } catch (Throwable ignored) {}
         super.onCreate(savedInstanceState);
 
         // Keep screen awake for seamless chess matches
