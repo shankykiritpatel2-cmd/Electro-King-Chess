@@ -875,6 +875,10 @@ function drawBoardSnapshot(snapBoard, snapLastMove, snapTurn) {
 function handle2PlayerSquareClick(r, c) {
     if (isGameOver || isGamePaused) return;
     if (gameMode === 'ai' && turn === botSide) return;
+    if (gameMode === 'online' && turn !== onlineMySide) {
+        showToast('⏳ Waiting for opponent\'s move...', 'info', 1500);
+        return;
+    }
     
     const clickedPiece = board[r][c];
     
