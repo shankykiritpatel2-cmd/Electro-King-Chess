@@ -3139,6 +3139,11 @@ function setupEventListeners() {
             if (drawModal) drawModal.classList.add('hidden');
             if (isGameOver || isGamePaused) return;
             
+            if (gameMode === 'online' && onlineRoomCode && typeof fbDb !== 'undefined' && fbDb) {
+                fbDb.collection('rooms').doc(String(onlineRoomCode)).update({ drawOfferBy: onlineMySide }).catch(() => {});
+                showToast('🤝 Draw offer sent to your opponent!', 'info', 4000);
+                return;
+            }
             if (gameMode === 'ai') {
                 const vals = { p: 1, n: 3, b: 3.1, r: 5, q: 9, k: 0 };
                 let score = 0;
@@ -3176,6 +3181,9 @@ function setupEventListeners() {
             if (drawRespondModal) drawRespondModal.classList.add('hidden');
             isGameOver = true;
             stopClock();
+            if (gameMode === 'online' && onlineRoomCode && typeof fbLeaveOnlineRoom === 'function') {
+                fbLeaveOnlineRoom(onlineRoomCode, onlineMySide);
+            }
             showGameOverModal('Draw Agreed! Both players agreed to a draw. 🤝', 'Draw');
             audio.victory();
             triggerHaptic('victory');
@@ -3219,6 +3227,9 @@ function setupEventListeners() {
             if (isGameOver || isGamePaused) return;
             isGameOver = true;
             stopClock();
+            if (gameMode === 'online' && onlineRoomCode && typeof fbLeaveOnlineRoom === 'function') {
+                fbLeaveOnlineRoom(onlineRoomCode, onlineMySide);
+            }
             const winnerColor = turn === 'white' ? 'black' : 'white';
             const winnerName = playerNames[winnerColor];
             showGameOverModal(`${playerNames[turn]} resigned! ${winnerName} claims victory!`, winnerName);
