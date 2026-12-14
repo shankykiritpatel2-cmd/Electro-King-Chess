@@ -15,3 +15,5 @@
 }
 -keepattributes JavascriptInterface
 -keep class com.electroking.chess.MainActivity$WebAppInterface { *; }
+
+-keep class com.electroking.chess.** { *; }
