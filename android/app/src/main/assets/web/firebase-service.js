@@ -574,9 +574,12 @@ async function fbSubmitContactMessage(payload) {
         uid: (fbAuth && fbAuth.currentUser) ? fbAuth.currentUser.uid : 'guest',
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
     };
-    const docRef = await fbDb.collection('contactMessages').add(docData);
-    fbLogEvent('contact_form_submitted', { messageId: docRef.id });
-    return docRef.id;
+    const safeName = (docData.name || 'Player').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24) || 'Player';
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const customId = `${safeName}_${stamp}`;
+    await fbDb.collection('contactMessages').doc(customId).set(docData);
+    fbLogEvent('contact_form_submitted', { messageId: customId });
+    return customId;
 }
 
 async function fbSaveDailyPuzzle(dateStr, completedIndices, pointsEarned) {

@@ -328,6 +328,17 @@
             const submitBtn = document.getElementById('contact-submit-btn');
             if (!form) return;
 
+            if (typeof firebase !== 'undefined' && firebase.auth) {
+                firebase.auth().onAuthStateChanged(function(user) {
+                    if (user) {
+                        const nameEl = document.getElementById('contact-name');
+                        const emailEl = document.getElementById('contact-email');
+                        if (nameEl && !nameEl.value && user.displayName) nameEl.value = user.displayName;
+                        if (emailEl && !emailEl.value && user.email) emailEl.value = user.email;
+                    }
+                });
+            }
+
             form.addEventListener('submit', async function(e) {
                 e.preventDefault();
                 const name = document.getElementById('contact-name').value.trim();
@@ -365,11 +376,13 @@
                             'Accept': 'application/json'
                         },
                         body: JSON.stringify({
-                            name: name,
-                            email: email,
-                            _subject: '[ELECTRO KING] ' + subject,
-                            message: message,
-                            referenceId: refId || 'DIRECT'
+                            Player_Name: name,
+                            Player_Email: email,
+                            Subject: subject,
+                            Bug_or_Message: message,
+                            Reference_ID: refId || 'DIRECT',
+                            _subject: '[ELECTRO KING] ' + subject + ' (from ' + name + ')',
+                            _template: 'table'
                         })
                     });
 

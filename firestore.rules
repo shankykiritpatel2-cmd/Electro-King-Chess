@@ -75,7 +75,8 @@ service cloud.firestore {
         && request.resource.data.subject.size() >= 2
         && request.resource.data.message is string
         && request.resource.data.message.size() >= 5;
-      allow read, update, delete: if false;
+      allow read: if isAuthenticated() && request.auth.token.email == 'noctwebsitestudio@gmail.com';
+      allow update, delete: if false;
     }
     
     // Secure fallback: deny all other paths
