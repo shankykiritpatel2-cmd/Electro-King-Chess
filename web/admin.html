@@ -35,8 +35,17 @@
         const listEl = document.getElementById('list');
 
         authBtn.addEventListener('click', async () => {
-            if (typeof fbSignInWithGoogle === 'function') {
-                await fbSignInWithGoogle();
+            statusEl.textContent = 'Opening Google Sign-In...';
+            try {
+                if (typeof fbSignInWithGoogle === 'function') {
+                    await fbSignInWithGoogle();
+                } else {
+                    const provider = new firebase.auth.GoogleAuthProvider();
+                    provider.setCustomParameters({ prompt: 'select_account' });
+                    await firebase.auth().signInWithPopup(provider);
+                }
+            } catch (e) {
+                statusEl.textContent = 'Sign-in error: ' + (e.message || e);
             }
         });
 
