@@ -376,13 +376,11 @@
                             'Accept': 'application/json'
                         },
                         body: JSON.stringify({
-                            Player_Name: name,
-                            Player_Email: email,
-                            Subject: subject,
-                            Bug_or_Message: message,
-                            Reference_ID: refId || 'DIRECT',
-                            _subject: '[ELECTRO KING] ' + subject + ' (from ' + name + ')',
-                            _template: 'table'
+                            name: name,
+                            email: email,
+                            _subject: '[ELECTRO KING] ' + subject,
+                            message: message,
+                            referenceId: refId || 'DIRECT'
                         })
                     });
 
