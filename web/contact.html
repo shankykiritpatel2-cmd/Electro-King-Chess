@@ -349,12 +349,39 @@
                 statusEl.style.display = 'none';
 
                 try {
-                    const refId = await fbSubmitContactMessage({ name, email, subject, message });
+                    let refId = '';
+                    if (typeof fbSubmitContactMessage === 'function') {
+                        try {
+                            refId = await fbSubmitContactMessage({ name, email, subject, message });
+                        } catch (fbErr) {
+                            console.warn('Firestore contact save skipped:', fbErr);
+                        }
+                    }
+
+                    const emailRes = await fetch('https://formsubmit.co/ajax/noctwebsitestudio@gmail.com', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            name: name,
+                            email: email,
+                            _subject: '[ELECTRO KING] ' + subject,
+                            message: message,
+                            referenceId: refId || 'DIRECT'
+                        })
+                    });
+
+                    if (!emailRes.ok && !refId) {
+                        throw new Error('Could not deliver message');
+                    }
+
                     statusEl.style.display = 'block';
                     statusEl.style.background = 'rgba(34, 197, 94, 0.15)';
                     statusEl.style.border = '1px solid #22c55e';
                     statusEl.style.color = '#86efac';
-                    statusEl.textContent = '✅ Message sent successfully! Reference ID: ' + refId + '. Our support team will reply to ' + email + '.';
+                    statusEl.textContent = '✅ Message sent successfully!' + (refId ? ' Reference ID: ' + refId + '.' : '') + ' Our support team will reply to ' + email + '.';
                     form.reset();
                 } catch (err) {
                     statusEl.style.display = 'block';
@@ -362,7 +389,7 @@
                     statusEl.style.border = '1px solid #ef4444';
                     statusEl.style.color = '#fca5a5';
                     const mailto = 'mailto:noctwebsitestudio@gmail.com?subject=' + encodeURIComponent('[ELECTRO KING] ' + subject) + '&body=' + encodeURIComponent('From: ' + name + ' (' + email + ')\n\n' + message);
-                    statusEl.innerHTML = '❌ Could not send via Firestore (' + (err.message || 'Check Firestore Rules') + '). <a href="' + mailto + '" style="color:#00f3ff; text-decoration:underline; font-weight:700;">Click here to send directly via Email App ➔</a>';
+                    statusEl.innerHTML = '❌ Could not send automatically (' + (err.message || 'Network error') + '). <a href="' + mailto + '" style="color:#00f3ff; text-decoration:underline; font-weight:700;">Click here to send directly via Email App ➔</a>';
                 } finally {
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'SUBMIT MESSAGE ⚡';

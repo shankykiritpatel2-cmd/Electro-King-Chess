@@ -1,0 +1,1509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Electro King 👑⚡</title>
+    <!-- Cyber Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=45">
+    <!-- PWA Manifest link -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
+    <link rel="apple-touch-icon" href="assets/icon_192.png">
+    <meta name="theme-color" content="#0b071e">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <script>
+        // Instant platform detection: Android / Mobile vs PC
+        (function() {
+            var ua = navigator.userAgent || '';
+            var isAndroid = !!window.AndroidBridge || /Android/i.test(ua);
+            var isMobile = isAndroid || /iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini|Mobi/i.test(ua) || (navigator.maxTouchPoints > 1 && window.innerWidth <= 1024);
+            if (isAndroid) document.documentElement.classList.add('is-android');
+            if (isMobile) document.documentElement.classList.add('is-mobile');
+            if (!isMobile) document.documentElement.classList.add('is-pc');
+        })();
+    </script>
+</head>
+<body class="theme-cyber">
+    <div class="game-container">
+        <!-- APP HEADER -->
+        <header class="game-header">
+            <div class="header-left">
+                <h1 class="logo-title">ELECTRO KING</h1>
+                <span class="logo-by">by Viaan Patel</span>
+                <span id="header-mode-subtitle" class="hidden"></span>
+            </div>
+            
+            <div class="header-right">
+                <div class="turn-status-widget" id="turn-banner" style="display: none;">
+                    <span class="turn-dot-pulse" id="turn-dot"></span>
+                    <span class="turn-label" id="turn-message">White's Turn</span>
+                </div>
+                <div class="header-pc-controls pc-only-widget">
+                    <button type="button" class="header-btn pc-only-widget" id="shortcuts-info-btn" title="Keyboard Shortcuts (?)">⌨️<span class="header-btn-label"> Shortcuts</span></button>
+                    <button type="button" class="header-btn pc-only-widget" id="fullscreen-btn" title="Toggle Fullscreen (F11)">⛶<span class="header-btn-label"> Fullscreen</span></button>
+                </div>
+            </div>
+        </header>
+
+        <!-- MASTER TAB SCREENS VIEWPORT -->
+        <div class="tab-screens-viewport">
+
+            <!-- TAB 1: HOME (MAIN MENU DASHBOARD) -->
+            <section class="tab-screen active" id="screen-home">
+                <div class="scrollable-screen-content menu-screen-container">
+                    
+                    <!-- HERO PLAYER OVERVIEW CARD -->
+                    <div class="menu-hero-card">
+                        <div class="menu-hero-top">
+                            <div class="menu-avatar-wrap" id="menu-avatar-ring">
+                                <span id="menu-player-avatar">👑</span>
+                            </div>
+                            <div class="menu-player-meta">
+                                <div class="menu-player-name" id="menu-player-name">Player</div>
+                                <div class="menu-player-sub-row">
+                                    <span class="menu-userid-badge" id="menu-user-id">@player</span>
+                                    <span class="menu-joined-badge" id="menu-joined-date">Joined Today</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- QUICK STATS ROW -->
+                        <div class="menu-stats-row">
+                            <div class="menu-stat-item">
+                                <span class="stat-num highlight" id="menu-stat-points">0</span>
+                                <span class="stat-lbl">Points</span>
+                            </div>
+                            <div class="menu-stat-item">
+                                <span class="stat-num" id="menu-stat-streak">🔥 0</span>
+                                <span class="stat-lbl">Streak</span>
+                            </div>
+                            <div class="menu-stat-item">
+                                <span class="stat-num" id="menu-stat-winrate">0%</span>
+                                <span class="stat-lbl">Win Rate</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- MAIN MENU NAVIGATION ACTION CARDS -->
+                    <div class="menu-action-grid">
+                        
+                        <!-- HERO: PLAY CHESS -->
+                        <div class="menu-action-card hero-play-card" id="menu-card-play">
+                            <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                                <div>
+                                    <div class="menu-card-icon-box">⚔️</div>
+                                    <div class="menu-card-title">PLAY CHESS <span class="menu-card-arrow">➔</span></div>
+                                    <div class="menu-card-sub">Start battle against AI bots or Pass & Play locally</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 5 DAILY PUZZLES -->
+                        <div class="menu-action-card" id="menu-card-puzzles">
+                            <div class="menu-card-icon-box" style="background:rgba(139, 92, 246, 0.2); color:#a78bfa;">🧩</div>
+                            <div>
+                                <div class="menu-card-title">DAILY PUZZLES <span class="menu-card-arrow">➔</span></div>
+                                <div class="menu-card-sub">5 Brand-new tactical puzzles every day</div>
+                            </div>
+                        </div>
+
+                        <!-- PLAYER PROFILE & STATS -->
+                        <div class="menu-action-card" id="menu-card-profile">
+                            <div class="menu-card-icon-box" style="background:rgba(234, 179, 8, 0.2); color:#facc15;">👑</div>
+                            <div>
+                                <div class="menu-card-title">MY PROFILE <span class="menu-card-arrow">➔</span></div>
+                                <div class="menu-card-sub">Career stats, bot records & achievements</div>
+                            </div>
+                        </div>
+
+                        <!-- SETTINGS & ABOUT -->
+                        <div class="menu-action-card" id="menu-card-settings" style="grid-column: span 2;">
+                            <div style="display:flex; align-items:center; gap:14px;">
+                                <div class="menu-card-icon-box" style="margin-bottom:0; background:rgba(59, 130, 246, 0.2); color:#60a5fa;">⚙️</div>
+                                <div style="flex:1;">
+                                    <div class="menu-card-title">SETTINGS & ABOUT <span class="menu-card-arrow">➔</span></div>
+                                    <div class="menu-card-sub">Member info, account sync, themes, audio & legal pages</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- WEBSITE ADSENSE SLOT (HIDDEN UNTIL ADSENSE APPROVED & CONFIGURED) -->
+                    <div class="web-ad-container hidden" id="web-adsense-home" data-ad-slot="home"></div>
+
+                    <!-- QUICK PLAY DIRECT LAUNCHER (VS 4 BOTS) -->
+                    <div class="quick-play-section">
+                        <div class="quick-play-header">
+                            <span class="quick-play-title">⚡ Instant Quick Play</span>
+                            <span style="font-size:0.7rem; color:var(--text-muted);">Tap to battle</span>
+                        </div>
+                        <div class="quick-bots-grid">
+                            <button type="button" class="quick-bot-btn" id="quick-play-sparky" data-diff="1">
+                                <span class="quick-bot-icon">⚡</span>
+                                <span class="quick-bot-name">Easy</span>
+                                <span class="quick-bot-elo">Sparky</span>
+                            </button>
+                            <button type="button" class="quick-bot-btn" id="quick-play-cyberknight" data-diff="2">
+                                <span class="quick-bot-icon">🛡️</span>
+                                <span class="quick-bot-name">Medium</span>
+                                <span class="quick-bot-elo">CyberKnight</span>
+                            </button>
+                            <button type="button" class="quick-bot-btn" id="quick-play-voltqueen" data-diff="3">
+                                <span class="quick-bot-icon">👑</span>
+                                <span class="quick-bot-name">Difficult</span>
+                                <span class="quick-bot-elo">VoltQueen</span>
+                            </button>
+                            <button type="button" class="quick-bot-btn" id="quick-play-electroking" data-diff="4">
+                                <span class="quick-bot-icon">🌌</span>
+                                <span class="quick-bot-name">Hard</span>
+                                <span class="quick-bot-elo">ElectroKing</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- TODAY'S TACTICS PREVIEW BAR -->
+                    <div class="daily-preview-banner">
+                        <div class="daily-preview-left">
+                            <div class="daily-preview-date" id="menu-daily-date-label">Today's Puzzles</div>
+                            <div class="daily-preview-heading">5 Daily Checkmate Challenges</div>
+                            <div class="daily-pills-row" id="menu-daily-pills">
+                                <span class="daily-mini-dot">1</span>
+                                <span class="daily-mini-dot">2</span>
+                                <span class="daily-mini-dot">3</span>
+                                <span class="daily-mini-dot">4</span>
+                                <span class="daily-mini-dot">5</span>
+                            </div>
+                        </div>
+                        <button type="button" class="daily-solve-btn" id="menu-daily-solve-btn">SOLVE 🧩</button>
+                    </div>
+
+                </div>
+            </section>
+
+            <!-- TAB: MATCH SETUP (ACCESSED VIA PLAY CHESS) -->
+            <section class="tab-screen" id="screen-setup">
+                <div class="scrollable-screen-content home-screen-container">
+                    
+                    <div class="setup-top-bar">
+                        <button type="button" class="setup-back-btn" id="setup-back-btn">← Back to Menu</button>
+                        <span style="font-size:0.75rem; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Battle Setup</span>
+                    </div>
+
+                    <div class="home-header-banner" style="margin-top:0;">
+                        <h2 class="glow-text">MATCH SETUP ⚔️</h2>
+                        <p class="home-subtext">Configure your battlefield rules and engage</p>
+                    </div>
+
+                    <!-- 2-PLAYER SETTINGS CONTAINER -->
+                    <div id="home-2p-group">
+                        <!-- PLAY MODE -->
+                        <div class="home-card-section">
+                            <label class="setup-label">⚔️ Play Mode</label>
+                            <div class="mode-toggle-group">
+                                <button type="button" class="mode-btn active" id="home-2p-mode-ai">vs. AI Bot 🤖</button>
+                                <button type="button" class="mode-btn" id="home-2p-mode-local">Pass & Play 👥</button>
+                            </div>
+                        </div>
+
+                        <!-- CLOCK SPEED SELECTION (Default: NONE) -->
+                        <div class="home-card-section">
+                            <label class="setup-label">⏱️ Match Timer</label>
+                            <div class="timer-toggle-group" id="home-timer-group">
+                                <button type="button" class="clock-btn active" data-time="0">♾️ None</button>
+                                <button type="button" class="clock-btn" data-time="60">⚡ 1m</button>
+                                <button type="button" class="clock-btn" data-time="180">⚡ 3m Blitz</button>
+                                <button type="button" class="clock-btn" data-time="300">⏱️ 5m Rapid</button>
+                            </div>
+                        </div>
+
+                        <!-- PLAYER NAME -->
+                        <div class="home-card-section" id="home-player-name-section">
+                            <label class="setup-label" for="home-player-name">👤 Player Name</label>
+                            <input type="text" id="home-player-name" class="setup-input" placeholder="Enter your name">
+                        </div>
+
+                        <!-- PASS & PLAY 2 NAMES (Only for Local) -->
+                        <div class="home-card-section hidden" id="home-local-names-section">
+                            <div class="name-grid">
+                                <div>
+                                    <label class="setup-label" for="home-p1-name">⚪ Player 1 (White)</label>
+                                    <input type="text" id="home-p1-name" class="setup-input" placeholder="Player 1">
+                                </div>
+                                <div>
+                                    <label class="setup-label" for="home-p2-name">⚫ Player 2 (Black)</label>
+                                    <input type="text" id="home-p2-name" class="setup-input" placeholder="Player 2">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- SIDE SELECTOR (Only for vs AI) -->
+                        <div class="home-card-section" id="home-side-select-section">
+                            <label class="setup-label">🎨 Play As</label>
+                            <div class="color-toggle-group">
+                                <button type="button" class="color-btn active" id="home-side-white" data-side="white">⚪ White</button>
+                                <button type="button" class="color-btn" id="home-side-random" data-side="random">🎲 Random</button>
+                                <button type="button" class="color-btn" id="home-side-black" data-side="black">⚫ Black</button>
+                            </div>
+                        </div>
+
+                        <!-- BOARD ORIENTATION (FLIP BOARD OPTION) -->
+                        <div class="home-card-section" id="home-orientation-section">
+                            <label class="setup-label">🔄 Board Orientation</label>
+                            <div class="mode-toggle-group">
+                                <button type="button" class="mode-btn active" id="home-flip-normal-btn" data-orientation="normal">⚪ Normal (White Bottom)</button>
+                                <button type="button" class="mode-btn" id="home-flip-flipped-btn" data-orientation="flipped">🔄 Flip Board (Black Bottom)</button>
+                            </div>
+                        </div>
+
+                        <!-- BOARD THEME SELECTION -->
+                        <div class="home-card-section">
+                            <label class="setup-label">🎨 Board Theme</label>
+                            <div class="theme-toggle-grid">
+                                <button type="button" class="theme-card-btn active" data-theme="cyber">
+                                    <span class="theme-swatch cyber"></span>
+                                    <span class="theme-name">⚡ Electro</span>
+                                </button>
+                                <button type="button" class="theme-card-btn" data-theme="obsidian">
+                                    <span class="theme-swatch obsidian"></span>
+                                    <span class="theme-name">🌌 Obsidian</span>
+                                </button>
+                                <button type="button" class="theme-card-btn" data-theme="gold">
+                                    <span class="theme-swatch gold"></span>
+                                    <span class="theme-name">👑 Gold</span>
+                                </button>
+                                <button type="button" class="theme-card-btn" data-theme="matrix">
+                                    <span class="theme-swatch matrix"></span>
+                                    <span class="theme-name">🌲 Matrix</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- AI BOT SELECTION (ELO SLIDER + RANDOM) -->
+                        <div class="home-card-section" id="home-ai-difficulty-section">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                                <label class="setup-label" id="home-diff-label" style="margin-bottom:0;">🤖 AI Strength</label>
+                                <span id="ai-elo-display" style="font-size:0.85rem; font-weight:700; color:var(--accent-cyan);">800 Elo • Club Player</span>
+                            </div>
+                            <input type="range" id="ai-elo-slider" min="100" max="2800" step="50" value="800" style="width:100%; accent-color:var(--accent-cyan); cursor:pointer; margin-bottom:6px;">
+                            <div style="display:flex; justify-content:space-between; font-size:0.7rem; color:var(--text-muted); margin-bottom:10px;">
+                                <span>100 (Beginner)</span>
+                                <span>1400 (Intermediate)</span>
+                                <span>2800 (Grandmaster)</span>
+                            </div>
+                            <button type="button" class="secondary-btn" id="ai-random-elo-btn" style="width:100%; padding:9px; font-weight:700;">🎲 Random Opponent (100–2800 Elo)</button>
+                        </div>
+                    </div>
+
+                    <div class="home-action-row">
+                        <button id="home-start-btn" class="start-btn">START BATTLE ⚔️</button>
+                    </div>
+
+                    <!-- ONLINE FRIEND MATCH (ROOM CODE) -->
+                    <div class="settings-card" style="margin-top:12px;">
+                        <h4 class="settings-heading">🌐 Online Friend Match</h4>
+                        <p style="font-size:0.75rem; color:var(--text-muted); margin-bottom:8px;">Play live with a friend on another phone using a 6-digit Room Code.</p>
+                        <div style="display:flex; gap:8px; margin-bottom:8px;">
+                            <button type="button" class="primary-btn" id="online-create-room-btn" style="flex:1; padding:10px;">⚡ Create Room</button>
+                        </div>
+                        <div style="display:flex; gap:8px;">
+                            <input type="text" id="online-room-code-input" class="setup-input" placeholder="Enter 6-digit code" maxlength="6" style="flex:1;">
+                            <button type="button" class="secondary-btn" id="online-join-room-btn" style="padding:10px 14px;">Join 🤝</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: ARENA (CLEAN BATTLEFIELD) -->
+            <section class="tab-screen" id="screen-arena">
+                
+                <!-- 2-PLAYER BATTLE ARENA VIEW -->
+                <div class="arena-view-wrapper active" id="view-2player-arena">
+                    <!-- OPPONENT PLAYER BAR -->
+                    <div class="player-bar-widget top-bar">
+                        <div class="player-profile-pill">
+                            <span class="player-avatar-mini" id="top-player-avatar">🤖</span>
+                            <div class="player-name-group">
+                                <span class="player-name-tag" id="opponent-name-tag">CyberKnight</span>
+                                <span class="player-sub-tag" id="opponent-sub-tag">AI Bot • ~1200 Elo</span>
+                            </div>
+                        </div>
+                        <div class="captured-tray-wrapper" id="tray-black">
+                            <div class="captured-list horizontal" id="captured-by-black"></div>
+                            <span class="material-advantage-badge hidden" id="advantage-black">+0</span>
+                        </div>
+                        <div class="clock-badge-widget" id="clock-black" title="Opponent Timer">
+                            <span class="clock-icon">⏳</span>
+                            <span class="clock-time" id="time-black">∞</span>
+                        </div>
+                    </div>
+
+                    <!-- 2-PLAYER BOARD & EVALUATION ZONE -->
+                    <section class="board-zone">
+                        <!-- REAL-TIME POSITION EVALUATION BAR -->
+                        <div class="eval-bar-widget" id="eval-bar-wrapper" title="Real-Time Position Evaluation">
+                            <div class="eval-bar-fill" id="eval-bar-fill" style="height: 50%;"></div>
+                            <span class="eval-bar-badge" id="eval-bar-score">0.0</span>
+                        </div>
+
+                        <div class="board-wrapper">
+                            <div class="board-border" id="board-border-frame">
+                                <div class="board" id="chessboard">
+                                    <!-- 64 dynamic squares -->
+                                </div>
+                                <canvas id="fx-canvas" class="fx-canvas"></canvas>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- LIVE MOVE HISTORY SCROLL WIDGET & REPLAY CONTROLS -->
+                    <div class="move-history-widget" id="move-history-ribbon">
+                        <div class="history-header-tag">
+                            <span>📜 Moves</span>
+                        </div>
+                        <div class="history-chips-container" id="history-chips">
+                            <span class="history-empty-placeholder">Match ready to commence...</span>
+                        </div>
+                    </div>
+
+                    <!-- REPLAY READ-ONLY NOTICE BANNER -->
+                    <div class="replay-notice-banner hidden" id="replay-notice-banner">
+                        <span>🔍 Reviewing Move <b id="replay-move-label">1</b> (Read-Only)</span>
+                        <button type="button" class="replay-return-btn" id="replay-return-btn">Return to Live ⚡</button>
+                    </div>
+
+                    <!-- YOUR PLAYER BAR -->
+                    <div class="player-bar-widget bottom-bar">
+                        <div class="player-profile-pill">
+                            <span class="player-avatar-mini" id="bottom-player-avatar">👑</span>
+                            <div class="player-name-group">
+                                <span class="player-name-tag" id="player-name-tag">Player</span>
+                                <span class="player-sub-tag" id="player-sub-tag">Grandmaster</span>
+                            </div>
+                        </div>
+                        <div class="captured-tray-wrapper" id="tray-white">
+                            <div class="captured-list horizontal" id="captured-by-white"></div>
+                            <span class="material-advantage-badge hidden" id="advantage-white">+0</span>
+                        </div>
+                        <div class="clock-badge-widget" id="clock-white" title="Your Timer">
+                            <span class="clock-icon">⏳</span>
+                            <span class="clock-time" id="time-white">∞</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BOTTOM IN-GAME ACTION DOCK -->
+                <div class="in-game-controls-widget">
+                    <button id="undo-btn" class="clean-action-btn" title="Undo Move [Z / U]">
+                        <span class="action-icon">↩️</span>
+                        <span class="action-txt">Undo<kbd class="pc-kbd">Z</kbd></span>
+                    </button>
+                    
+                    <button id="hint-btn" class="clean-action-btn accent-action" title="Tactical Advisor [H]">
+                        <span class="action-icon">💡</span>
+                        <span class="action-txt">Hint<kbd class="pc-kbd">H</kbd></span>
+                    </button>
+
+                    <button id="draw-btn" class="clean-action-btn" title="Offer Draw">
+                        <span class="action-icon">🤝</span>
+                        <span class="action-txt">Draw</span>
+                    </button>
+
+                    <button id="resign-btn" class="clean-action-btn" title="Resign Match">
+                        <span class="action-icon">🏳️</span>
+                        <span class="action-txt">Resign</span>
+                    </button>
+
+                    <button id="match-options-btn" class="clean-action-btn" title="Match Settings">
+                        <span class="action-icon">⚙️</span>
+                        <span class="action-txt">Options</span>
+                    </button>
+
+                    <button id="menu-btn" class="clean-action-btn" title="Return to Menu [Esc]">
+                        <span class="action-icon">🏠</span>
+                        <span class="action-txt">Menu<kbd class="pc-kbd">Esc</kbd></span>
+                    </button>
+                </div>
+
+                <!-- ONLINE ROOM CODE COPY BAR (SHOWN AT BOTTOM IN ONLINE FRIEND MATCH) -->
+                <div id="online-room-copy-bar" class="hidden" style="display:flex; align-items:center; gap:8px; margin-top:8px; padding:8px 12px; background:rgba(0,245,212,0.08); border:1px solid var(--primary); border-radius:10px; width:100%; max-width:420px;">
+                    <span style="font-size:0.78rem; color:var(--text-muted); font-weight:700;">Room Code:</span>
+                    <input type="text" id="online-room-code-display" readonly style="flex:1; background:#0b0e18; border:1px solid rgba(255,255,255,0.2); color:#fff; font-weight:800; text-align:center; padding:6px; border-radius:6px; font-size:0.9rem; letter-spacing:2px;">
+                    <button type="button" id="online-copy-code-btn" class="primary-btn btn-sm" style="padding:6px 12px; font-size:0.78rem;">📋 Copy</button>
+                </div>
+            </section>
+
+            <!-- TAB 3: 5 DAILY PUZZLES -->
+            <section class="tab-screen" id="screen-puzzles">
+                <div class="scrollable-screen-content puzzle-screen-container">
+                    <div class="home-header-banner">
+                        <h2 class="glow-text">5 DAILY PUZZLES 🧩</h2>
+                        <p class="home-subtext">Solve today's 5 tactical challenges. Refreshes every day!</p>
+                    </div>
+
+                    <!-- DAILY STREAK BANNER -->
+                    <div class="puzzle-streak-card" id="puzzle-streak-card">
+                        <div class="streak-flame-wrapper">
+                            <span class="streak-flame-icon">🔥</span>
+                        </div>
+                        <div class="streak-details">
+                            <div class="streak-title-row">
+                                <span class="streak-count" id="puzzle-streak-count">0 Day Streak</span>
+                                <span class="streak-tier-badge" id="puzzle-streak-tier">⚡ Sparky Tactician</span>
+                            </div>
+                            <p class="streak-sub" id="puzzle-streak-sub">Clear all 5 puzzles today to advance your streak!</p>
+                        </div>
+                    </div>
+
+                    <!-- PUZZLE MODE & DIFFICULTY SELECTOR -->
+                    <div class="puzzle-mode-bar" id="puzzle-mode-bar">
+                        <div class="puzzle-mode-tabs">
+                            <button type="button" class="puzzle-mode-btn active" id="pz-mode-daily" data-pzmode="daily">📅 Daily 5</button>
+                        </div>
+                    </div>
+
+                    <!-- 5 DAILY PROGRESS PILLS -->
+                    <div class="puzzle-progress-row" id="puzzle-progress-pills">
+                        <!-- 5 puzzle indicator pills dynamically rendered -->
+                    </div>
+
+                    <!-- PUZZLES VIEW BOX -->
+                    <div id="puzzles-view-container" class="puzzle-challenge-box">
+                        <div class="puzzle-info-bar">
+                            <div class="puzzle-title-row">
+                                <span class="puzzle-level-tag" id="puzzle-level-tag">Daily Puzzle #1</span>
+                                <span class="puzzle-solved-tag hidden" id="puzzle-solved-badge">✅ Solved</span>
+                            </div>
+                            <span class="puzzle-instruction" id="puzzle-turn-text">⚪ White to move</span>
+                        </div>
+                        
+                        <div class="puzzle-board-container">
+                            <div class="board-border mini-border">
+                                <div class="board" id="puzzle-board"></div>
+                            </div>
+                        </div>
+
+                        <div class="puzzle-actions">
+                            <button id="puzzle-prev-btn" class="secondary-btn btn-sm">⬅️ Prev</button>
+                            <button id="puzzle-hint-btn" class="secondary-btn btn-sm">💡 Hint</button>
+                            <button id="puzzle-reset-btn" class="secondary-btn btn-sm">🔄 Reset</button>
+                            <button id="puzzle-next-btn" class="primary-btn btn-sm">Next ➡️</button>
+                        </div>
+                        <div class="puzzle-status-feedback" id="puzzle-feedback"></div>
+
+                        <!-- OPTIONAL BONUS PUZZLE UNLOCK VIA REWARDED AD (AFTER 5 FREE DAILY PUZZLES) -->
+                        <div class="settings-card" id="puzzle-unlock-extra-card" style="margin-top: 12px; border: 1px solid var(--primary); background: #050505;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <div style="flex:1; min-width:180px;">
+                                    <div id="puzzle-unlock-extra-title" style="font-weight:800; color:var(--primary-light); font-size:0.86rem;">🎁 Bonus Puzzle #6 (After 5 Free Puzzles)</div>
+                                    <div id="puzzle-unlock-extra-desc" style="font-size:0.74rem; color:var(--text-muted); margin-top:2px;">Solve all 5 free daily puzzles, then watch a rewarded Google Ad to unlock 1 extra bonus puzzle today.</div>
+                                </div>
+                                <button type="button" class="primary-btn btn-sm" id="puzzle-unlock-extra-btn" disabled>🔒 Solve 5 First</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 4: PROFILE & RECORD -->
+            <section class="tab-screen" id="screen-profile">
+                <div class="scrollable-screen-content">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <h2 class="sub-screen-title" style="margin:0; text-align:left;">👑 Player Profile & Stats</h2>
+                        <button type="button" class="secondary-btn btn-sm" id="profile-top-settings-btn" title="Settings & About" style="padding:6px 12px; font-size:0.78rem; border-color:var(--primary); color:var(--primary-light);">⚙️ Settings</button>
+                    </div>
+                    <p class="sub-screen-desc">Manage your player identity, view verified records, and configure settings.</p>
+
+                    <!-- USER AVATAR & ACCOUNT STATUS -->
+                    <div class="profile-header-card">
+                        <div class="avatar-ring clickable-avatar" id="avatar-picker-btn" title="Tap to change picture">
+                            <img id="profile-avatar-img" class="avatar-custom-img hidden" src="" alt="Profile">
+                            <span class="avatar-emoji" id="profile-avatar">👑</span>
+                            <div class="avatar-badge-edit">📷</div>
+                            <input type="file" id="avatar-file-input" accept="image/png, image/jpeg, image/webp" class="hidden">
+                        </div>
+                        <div class="profile-info-group">
+                            <h3 class="profile-username" id="profile-name">Player</h3>
+                            <div class="account-pill-group">
+                                <span class="account-badge" id="player-rank-badge">🏆 Rank #1</span>
+                            </div>
+                            <div class="profile-action-links" style="display:flex; gap:8px; margin-top:6px; flex-wrap:wrap;">
+                                <button type="button" class="sign-in-link-btn" id="edit-avatar-btn">📷 Edit Picture</button>
+                                <button type="button" class="sign-in-link-btn" id="profile-auth-btn">✏️ Edit Name</button>
+                                <button type="button" class="sign-in-link-btn" id="profile-switch-account-btn">👥 Switch / Log In</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CAREER STATS SUMMARY -->
+                    <div class="settings-card">
+                        <h4 class="settings-heading">📊 Career Statistics</h4>
+                        <div class="stats-overview-grid">
+                            <div class="stat-card">
+                                <span class="stat-num" id="stat-matches">0</span>
+                                <span class="stat-lbl">Matches</span>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-num" id="stat-wins">0</span>
+                                <span class="stat-lbl">Victories</span>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-num" id="stat-losses">0</span>
+                                <span class="stat-lbl">Defeats</span>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-num" id="stat-draws">0</span>
+                                <span class="stat-lbl">Draws</span>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-num" id="stat-winrate">0%</span>
+                                <span class="stat-lbl">Win Rate</span>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-num" id="stat-current-streak">0</span>
+                                <span class="stat-lbl">Current Streak</span>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-num" id="stat-best-streak">0</span>
+                                <span class="stat-lbl">Best Streak</span>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-num" id="stat-puzzles">0</span>
+                                <span class="stat-lbl">Tactics Solved 🧩</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- HEAD-TO-HEAD BOT OPPONENTS RECORD -->
+                    <div class="settings-card">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <h4 class="settings-heading">🤖 Computer Opponent Records</h4>
+                            <span style="font-size:0.68rem; color:var(--text-muted);" id="bot-total-defeated">0 Defeated</span>
+                        </div>
+                        <div class="bot-records-list" id="bot-records-list">
+                            <div class="bot-record-row">
+                                <span class="bot-rec-icon">⚡</span>
+                                <div class="bot-rec-name-group">
+                                    <span class="bot-rec-name">Sparky</span>
+                                    <span class="bot-rec-sub">Novice • ~600 Elo</span>
+                                </div>
+                                <span class="bot-rec-score" id="rec-bot-1">0W - 0L - 0D</span>
+                            </div>
+                            <div class="bot-record-row">
+                                <span class="bot-rec-icon">🛡️</span>
+                                <div class="bot-rec-name-group">
+                                    <span class="bot-rec-name">CyberKnight</span>
+                                    <span class="bot-rec-sub">Tactician • ~1200 Elo</span>
+                                </div>
+                                <span class="bot-rec-score" id="rec-bot-2">0W - 0L - 0D</span>
+                            </div>
+                            <div class="bot-record-row">
+                                <span class="bot-rec-icon">👑</span>
+                                <div class="bot-rec-name-group">
+                                    <span class="bot-rec-name">VoltQueen</span>
+                                    <span class="bot-rec-sub">Master • ~1700 Elo</span>
+                                </div>
+                                <span class="bot-rec-score" id="rec-bot-3">0W - 0L - 0D</span>
+                            </div>
+                            <div class="bot-record-row">
+                                <span class="bot-rec-icon">🌌</span>
+                                <div class="bot-rec-name-group">
+                                    <span class="bot-rec-name">ElectroKing</span>
+                                    <span class="bot-rec-sub">Grandmaster • ~2200 Elo</span>
+                                </div>
+                                <span class="bot-rec-score" id="rec-bot-4">0W - 0L - 0D</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ANDROID HOME SCREEN WIDGETS (ELECTRO KING) - Only on Android devices/app -->
+                    <div class="settings-card android-only-widget" id="android-widgets-card">
+                        <h4 class="settings-heading">📱 Android Home Screen Widgets</h4>
+                        <p style="font-size: 0.74rem; color: var(--text-muted); margin-bottom: 8px;">Configure your home-screen widget styling and quick actions for ELECTRO KING:</p>
+                        
+                        <!-- Live Widget Banner Preview (4x1 & Multi-Button) -->
+                        <div class="widget-preview-box" id="widget-preview-box">
+                            <div class="widget-preview-item style-cyber" id="widget-preview-card">
+                                <div class="wp-left">
+                                    <span class="wp-icon">⚡</span>
+                                    <div class="wp-text">
+                                        <span class="wp-title" id="wp-title-text">ELECTRO KING ⚡</span>
+                                        <span class="wp-sub" id="wp-sub-text">⚡ Ready to Battle</span>
+                                    </div>
+                                </div>
+                                <div class="wp-action-btns">
+                                    <button type="button" class="wp-play-btn" id="wp-play-btn">⚡ Play</button>
+                                    <button type="button" class="wp-btn-sec" id="wp-puzzle-btn">🧩 Tactics</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Widget Title Editor -->
+                        <div class="widget-input-row" style="margin-top: 10px;">
+                            <label class="setup-label">✏️ Widget Title</label>
+                            <input type="text" id="widget-title-input" value="ELECTRO KING ⚡" maxlength="24" placeholder="Enter widget title...">
+                        </div>
+
+                        <!-- Widget Subtitle Editor & Presets -->
+                        <div class="widget-input-row">
+                            <label class="setup-label">💬 Widget Subtitle / Status</label>
+                            <input type="text" id="widget-sub-input" value="⚡ Ready to Battle" maxlength="32" placeholder="Enter subtitle or status...">
+                            <div class="widget-preset-chips" id="widget-preset-chips">
+                                <button type="button" class="widget-preset-chip active" data-preset="⚡ Ready to Battle">⚡ Ready to Battle</button>
+                                <button type="button" class="widget-preset-chip" data-preset="🧩 Daily Puzzles">🧩 Daily Puzzles</button>
+                                <button type="button" class="widget-preset-chip" data-preset="👑 Grandmaster Grind">👑 Grandmaster</button>
+                                <button type="button" class="widget-preset-chip" data-preset="⚡ Electro Blitz">⚡ Electro Blitz</button>
+                            </div>
+                        </div>
+
+                        <!-- Widget Style Theme Grid -->
+                        <div style="margin-top: 10px;">
+                            <label class="setup-label">🎨 Widget Color Style</label>
+                            <div class="theme-toggle-grid" id="widget-style-toggle-grid">
+                                <button type="button" class="theme-card-btn active" data-wstyle="cyber">
+                                    <span class="theme-swatch" style="background: linear-gradient(135deg, #00f5d4 0%, #9d4edd 100%);"></span>
+                                    <span class="theme-name">⚡ Cyber Neon</span>
+                                </button>
+                                <button type="button" class="theme-card-btn" data-wstyle="obsidian">
+                                    <span class="theme-swatch" style="background: linear-gradient(135deg, #4cc9f0 0%, #7209b7 100%);"></span>
+                                    <span class="theme-name">🌌 Obsidian</span>
+                                </button>
+                                <button type="button" class="theme-card-btn" data-wstyle="gold">
+                                    <span class="theme-swatch" style="background: linear-gradient(135deg, #ffd166 0%, #ff9f1c 100%);"></span>
+                                    <span class="theme-name">👑 Gold Volt</span>
+                                </button>
+                                <button type="button" class="theme-card-btn" data-wstyle="matrix">
+                                    <span class="theme-swatch" style="background: linear-gradient(135deg, #00ff66 0%, #07170c 100%);"></span>
+                                    <span class="theme-name">🌲 Matrix</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Save & Apply Button -->
+                        <button type="button" class="start-btn" id="widget-save-btn" style="margin-top: 12px; width: 100%; font-size: 0.88rem; padding: 12px;">
+                            ⚡ SAVE & APPLY TO WIDGETS
+                        </button>
+                    </div>
+
+                    <!-- PREFERENCES SETTINGS -->
+                    <div class="settings-card">
+                        <h4 class="settings-heading">⚙️ Game Preferences</h4>
+                        <div class="pref-row">
+                            <span>🔊 Sound Effects</span>
+                            <input type="checkbox" id="pref-sound-toggle" checked>
+                        </div>
+                        <div class="pref-row">
+                            <span>📳 Haptic Vibration</span>
+                            <input type="checkbox" id="pref-vibrate-toggle" checked>
+                        </div>
+                        <div class="pref-row">
+                            <span>📐 Chessboard Coordinates</span>
+                            <input type="checkbox" id="pref-coords-toggle" checked>
+                        </div>
+                        <div class="pref-row">
+                            <span>📊 Position Advantage Eval Bar</span>
+                            <input type="checkbox" id="pref-eval-toggle" checked>
+                        </div>
+                        <div class="pref-row">
+                            <span>🔄 Flip Board Orientation</span>
+                            <select id="pref-orientation-select" class="setup-select" style="padding:4px 8px; font-size:0.75rem; background:#111827; border:1px solid rgba(255,255,255,0.15); color:#fff; border-radius:6px;">
+                                <option value="white">White (Standard)</option>
+                                <option value="black">Black (Flipped)</option>
+                            </select>
+                        </div>
+                        <div class="pref-row">
+                            <span>⚠️ Confirm Before Abandoning Match</span>
+                            <input type="checkbox" id="pref-confirm-abandon" checked>
+                        </div>
+                        <div style="margin-top: 12px;">
+                            <label class="setup-label">🎨 Chessboard Theme</label>
+                            <div class="theme-toggle-grid">
+                                <button type="button" class="theme-card-btn active" data-theme="cyber">
+                                    <span class="theme-swatch cyber"></span>
+                                    <span class="theme-name">⚡ Electro</span>
+                                </button>
+                                <button type="button" class="theme-card-btn" data-theme="obsidian">
+                                    <span class="theme-swatch obsidian"></span>
+                                    <span class="theme-name">🌌 Obsidian</span>
+                                </button>
+                                <button type="button" class="theme-card-btn" data-theme="gold">
+                                    <span class="theme-swatch gold"></span>
+                                    <span class="theme-name">👑 Gold</span>
+                                </button>
+                                <button type="button" class="theme-card-btn" data-theme="matrix">
+                                    <span class="theme-swatch matrix"></span>
+                                    <span class="theme-name">🌲 Matrix</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Reset & Restore Defaults Row -->
+                        <div style="display:flex; gap:8px; margin-top:14px;">
+                            <button type="button" class="secondary-btn" id="pref-restore-defaults-btn" style="flex:1; font-size:0.74rem; padding:8px 6px;">
+                                🎨 Default Appearance
+                            </button>
+                            <button type="button" class="secondary-btn" id="pref-reset-stats-btn" style="flex:1; font-size:0.74rem; padding:8px 6px; border-color:rgba(239,68,68,0.5); color:#ef4444;">
+                                🗑️ Reset Statistics
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- OPTIONAL ANDROID REWARDED AD (SHOWN ONLY IN NATIVE ANDROID APP) -->
+                    <div class="settings-card android-only-widget" id="android-rewarded-card">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                            <div>
+                                <h4 class="settings-heading" style="margin-bottom:2px;">🎁 Optional Bonus Points</h4>
+                                <p style="font-size:0.74rem; color:var(--text-muted); margin:0;">Watch a short optional video ad to earn +50 chess points.</p>
+                            </div>
+                            <button type="button" class="primary-btn btn-sm" id="android-watch-rewarded-btn">🎬 Watch Ad</button>
+                        </div>
+                    </div>
+
+                    <!-- WEBSITE ADSENSE SLOT (HIDDEN UNTIL ADSENSE APPROVED & CONFIGURED) -->
+                    <div class="web-ad-container hidden" id="web-adsense-profile" data-ad-slot="profile"></div>
+
+                    <!-- ELECTRO ACHIEVEMENTS -->
+                    <div class="settings-card">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <h4 class="settings-heading">🏆 Electro Achievements</h4>
+                            <span style="font-size:0.68rem; color:var(--text-muted);" id="achievements-count">0 / 8 Unlocked</span>
+                        </div>
+                        <div class="achievements-grid" id="achievements-grid">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+
+                    <!-- RECENT MATCH HISTORY (BOTTOM PART - LAST 10 WITH SHOW MORE) -->
+                    <div class="settings-card">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <h4 class="settings-heading">📜 Recent Match History</h4>
+                            <span style="font-size:0.68rem; color:var(--text-muted);">Last 10 • Show More</span>
+                        </div>
+                        <div class="history-list" id="profile-history-list">
+                            <div class="history-empty-state" id="history-empty-state">
+                                <span>⚔️ No recorded games yet. Play a match to build your history!</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TOP 5 LEADERBOARD (BOTTOM OF PROFILE PAGE) -->
+                    <div class="settings-card" id="profile-leaderboard-card">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <h4 class="settings-heading">🏆 Top 5 Leaderboard</h4>
+                            <span style="font-size:0.68rem; color:var(--text-muted);">By Points</span>
+                        </div>
+                        <div class="history-list" id="profile-leaderboard-list">
+                            <div class="history-empty-state">
+                                <span>⚡ Loading leaderboard...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 5: GLOBAL LEADERBOARD -->
+            <section class="tab-screen" id="screen-leaderboard">
+                <div class="scrollable-screen-content">
+                    <div class="home-header-banner">
+                        <h2 class="glow-text">GLOBAL LEADERBOARD 🏆</h2>
+                        <p class="home-subtext">Real players ranked by Points &amp; Wins</p>
+                    </div>
+                    <div class="puzzle-mode-bar" style="margin-bottom:4px;">
+                        <div class="puzzle-mode-tabs" style="width:100%;">
+                            <button type="button" class="puzzle-mode-btn active" id="lb-sort-points" data-lbsort="points">⚡ Points</button>
+                            <button type="button" class="puzzle-mode-btn" id="lb-sort-wins" data-lbsort="wins">⚔️ Wins</button>
+                        </div>
+                    </div>
+                    <div class="settings-card">
+                        <div class="history-list" id="leaderboard-full-list">
+                            <div class="history-empty-state">
+                                <span>⚡ Loading real player rankings...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 6: SETTINGS & ABOUT SECTION -->
+            <section class="tab-screen" id="screen-settings">
+                <div class="scrollable-screen-content home-screen-container">
+                    
+                    <div class="home-header-banner">
+                        <h2 class="glow-text">SETTINGS & ABOUT ⚙️</h2>
+                        <p class="home-subtext">Manage your verified account, joined info & game preferences</p>
+                    </div>
+
+                    <!-- ABOUT ACCOUNT & PLAYER INFO CARD -->
+                    <div class="about-account-card">
+                        <h4 class="settings-heading" style="margin-bottom:6px;">👤 Verified Account Info</h4>
+                        <div class="account-info-grid">
+                            <div class="account-row">
+                                <span class="account-row-label">Player User ID</span>
+                                <span class="account-row-val" id="settings-acc-userid">@player</span>
+                            </div>
+                            <div class="account-row">
+                                <span class="account-row-label">Show Name</span>
+                                <span class="account-row-val" id="settings-acc-showname">Player</span>
+                            </div>
+                            <div class="account-row">
+                                <span class="account-row-label">Verified Email</span>
+                                <span class="account-row-val" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+                                    <span id="settings-acc-email">No email linked</span>
+                                    <span class="badge-verified" id="settings-acc-email-badge">⚠️ Unverified</span>
+                                    <button type="button" class="sign-in-link-btn hidden" id="settings-resend-email-btn" style="font-size:0.68rem;">📧 Resend</button>
+                                    <button type="button" class="sign-in-link-btn hidden" id="settings-refresh-email-btn" style="font-size:0.68rem;">🔄 Refresh</button>
+                                </span>
+                            </div>
+                            <div class="account-row">
+                                <span class="account-row-label">Member Since</span>
+                                <span class="account-row-val" style="color:var(--yellow); font-weight:800;" id="settings-acc-joined">Today</span>
+                            </div>
+                            <div class="account-row">
+                                <span class="account-row-label">Cloud Sync</span>
+                                <span class="account-row-val" style="color:var(--primary); font-size:0.75rem;" id="settings-acc-sync-status">🟢 Active • Multi-Device Ready</span>
+                            </div>
+                        </div>
+
+                        <div class="account-sync-buttons">
+                            <button type="button" class="secondary-btn" id="settings-edit-details-btn" style="flex:1; font-size:0.75rem; padding:10px 6px; border-color:var(--primary); color:var(--primary-light);">
+                                ✏️ Edit Details
+                            </button>
+                            <button type="button" class="secondary-btn" id="settings-export-key-btn" style="flex:1; font-size:0.75rem; padding:10px 6px;">
+                                🔑 Export Key
+                            </button>
+                            <button type="button" class="secondary-btn" id="settings-switch-account-btn" style="flex:1; font-size:0.75rem; padding:10px 6px;">
+                                👥 Switch
+                            </button>
+                            <button type="button" class="secondary-btn" id="settings-logout-btn" style="flex:1; font-size:0.75rem; padding:10px 6px; border-color:rgba(239,68,68,0.5); color:#ef4444;">
+                                🚪 Log Out
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- ABOUT ELECTRO KING BRAND & CREATOR -->
+                    <div class="about-app-card">
+                        <div class="about-brand-title">ELECTRO KING 👑⚡</div>
+                        <div class="about-brand-tagline">Think Smart. Play Strong. Rule the Board.</div>
+                        
+                        <div class="about-details-list">
+                            <div class="about-detail-item">
+                                <span>Platform Version</span>
+                                <strong>v1.1.0 (Cyber Master Edition)</strong>
+                            </div>
+                            <div class="about-detail-item">
+                                <span>Creator</span>
+                                <strong>Viaan Patel</strong>
+                            </div>
+                            <div class="about-detail-item">
+                                <span>Publisher</span>
+                                <strong>Shanky Patel</strong>
+                            </div>
+                            <div class="about-detail-item">
+                                <span>Official Support Email</span>
+                                <strong style="color:var(--primary-light);">noctwebsitestudio@gmail.com</strong>
+                            </div>
+                            <div class="about-detail-item">
+                                <span>Official Support Phone</span>
+                                <strong>+91 98239 55519</strong>
+                            </div>
+                            <div class="about-detail-item">
+                                <span>Chess Engine</span>
+                                <strong>Calibrated Negamax + PeSTO Tables</strong>
+                            </div>
+                        </div>
+
+                        <!-- LEGAL & INFORMATION DIRECTORY -->
+                        <div style="font-size:0.72rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.8px; margin-top:10px; font-weight:700;">
+                            Official Legal & Support Pages
+                        </div>
+                        <div class="legal-links-grid">
+                            <a href="terms.html" class="legal-btn-link" target="_blank">📜 Terms & Conditions</a>
+                            <a href="privacy.html" class="legal-btn-link" target="_blank">🛡️ Privacy Policy</a>
+                            <a href="contact.html" class="legal-btn-link" target="_blank">📞 Contact Us</a>
+                            <a href="about.html" class="legal-btn-link" target="_blank">ℹ️ About Electro King</a>
+                        </div>
+                    </div>
+
+                    <!-- PREFERENCES SETTINGS -->
+                    <div class="settings-card">
+                        <h4 class="settings-heading">⚙️ Game Preferences</h4>
+                        <div class="pref-row">
+                            <span>🔊 Sound Effects</span>
+                            <input type="checkbox" id="settings-sound-toggle" checked>
+                        </div>
+                        <div class="pref-row">
+                            <span>📳 Haptic Vibration</span>
+                            <input type="checkbox" id="settings-vibrate-toggle" checked>
+                        </div>
+                        <div class="pref-row">
+                            <span>📐 Chessboard Coordinates</span>
+                            <input type="checkbox" id="settings-coords-toggle" checked>
+                        </div>
+                        <div class="pref-row">
+                            <span>📊 Position Advantage Eval Bar</span>
+                            <input type="checkbox" id="settings-eval-toggle" checked>
+                        </div>
+                        <div class="pref-row">
+                            <span>🔄 Flip Board Orientation</span>
+                            <select id="settings-orientation-select" class="setup-select" style="padding:4px 8px; font-size:0.75rem; background:#111827; border:1px solid rgba(255,255,255,0.15); color:#fff; border-radius:6px;">
+                                <option value="white">White (Standard)</option>
+                                <option value="black">Black (Flipped)</option>
+                            </select>
+                        </div>
+                        <div class="pref-row">
+                            <span>⚠️ Confirm Before Abandoning Match</span>
+                            <input type="checkbox" id="settings-confirm-abandon" checked>
+                        </div>
+                        
+                        <div style="margin-top: 12px;">
+                            <label class="setup-label">🎨 Chessboard Theme</label>
+                            <div class="theme-toggle-grid">
+                                <button type="button" class="theme-card-btn active" data-theme="cyber">
+                                    <span class="theme-swatch cyber"></span>
+                                    <span class="theme-name">⚡ Electro</span>
+                                </button>
+                                <button type="button" class="theme-card-btn" data-theme="obsidian">
+                                    <span class="theme-swatch obsidian"></span>
+                                    <span class="theme-name">🌌 Obsidian</span>
+                                </button>
+                                <button type="button" class="theme-card-btn" data-theme="gold">
+                                    <span class="theme-swatch gold"></span>
+                                    <span class="theme-name">👑 Gold</span>
+                                </button>
+                                <button type="button" class="theme-card-btn" data-theme="matrix">
+                                    <span class="theme-swatch matrix"></span>
+                                    <span class="theme-name">🌲 Matrix</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Reset & Restore Defaults Row -->
+                        <div style="display:flex; gap:8px; margin-top:14px;">
+                            <button type="button" class="secondary-btn" id="settings-restore-defaults-btn" style="flex:1; font-size:0.74rem; padding:8px 6px;">
+                                🎨 Default Appearance
+                            </button>
+                            <button type="button" class="secondary-btn" id="settings-reset-stats-btn" style="flex:1; font-size:0.74rem; padding:8px 6px; border-color:rgba(239,68,68,0.5); color:#ef4444;">
+                                🗑️ Reset Statistics
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </div>
+
+        <!-- PERSISTENT STREAMLINED BOTTOM NAVIGATION DOCK (4 TABS - SETTINGS REMOVED FROM TAB BAR) -->
+        <nav class="bottom-nav-dock">
+            <button class="nav-tab active" id="nav-btn-home" data-tab="home" title="Main Menu">
+                <span class="nav-icon">🏠</span>
+                <span class="nav-label">Menu</span>
+            </button>
+            <button class="nav-tab" id="nav-btn-setup" data-tab="setup" title="Play Chess">
+                <span class="nav-icon">⚔️</span>
+                <span class="nav-label">Play</span>
+            </button>
+            <button class="nav-tab" id="nav-btn-puzzles" data-tab="puzzles" title="5 Daily Puzzles">
+                <span class="nav-icon">🧩</span>
+                <span class="nav-label">Tactics</span>
+            </button>
+            <button class="nav-tab" id="nav-btn-leaderboard" data-tab="leaderboard" title="Global Leaderboard">
+                <span class="nav-icon">🏆</span>
+                <span class="nav-label">Ranks</span>
+            </button>
+            <button class="nav-tab" id="nav-btn-profile" data-tab="profile" title="Player Profile">
+                <span class="nav-icon">👑</span>
+                <span class="nav-label">Profile</span>
+            </button>
+        </nav>
+    </div>
+
+
+    <!-- PAWN PROMOTION DIALOG OVERLAY -->
+    <div class="modal-overlay hidden" id="promotion-modal">
+        <div class="modal-card mini-card">
+            <h3>Pawn Promotion! 👑</h3>
+            <p>Choose a piece to promote your Pawn:</p>
+            <div class="promo-buttons-container" id="promo-options"></div>
+        </div>
+    </div>
+
+    <!-- GAME OVER OVERLAY -->
+    <div class="modal-overlay hidden" id="gameover-modal">
+        <div class="modal-card text-center">
+            <h2 class="glow-text" id="gameover-title">MATCH CONCLUDED</h2>
+            <p class="gameover-desc" id="gameover-msg">Checkmate!</p>
+            <div class="gameover-stats">
+                <p>Victor: <span id="gameover-score" style="color:var(--primary); font-weight:bold;">Player</span></p>
+            </div>
+            <div style="display:flex; gap:8px; margin-top:14px;">
+                <button id="gameover-home-btn" class="secondary-btn" style="flex:1;">🏠 HOME</button>
+                <button id="gameover-restart-btn" class="start-btn" style="flex:1;">PLAY AGAIN ⚔️</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PAUSE & EXIT CONFIRMATION MODAL -->
+    <div class="modal-overlay hidden" id="pause-modal">
+        <div class="modal-card text-center">
+            <h2 class="glow-text">MATCH PAUSED ⏸️</h2>
+            <p class="modal-sub">Take a breath or return to home menu</p>
+            <div style="display:flex; gap:8px; margin-top:16px;">
+                <button id="pause-resume-btn" class="start-btn" style="flex:1;">RESUME ⚔️</button>
+                <button id="pause-home-btn" class="secondary-btn" style="flex:1;">🏠 HOME</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MASTER ONBOARDING & MULTI-DEVICE AUTHENTICATION MODAL -->
+    <div class="modal-overlay hidden" id="auth-modal">
+        <div class="modal-card auth-modal-card">
+            <button type="button" class="modal-close-btn" id="auth-close-btn">&times;</button>
+            
+            <div style="text-align:center; margin-bottom:12px;">
+                <h2 class="glow-text" style="font-size:1.35rem; margin-bottom:4px;">ELECTRO KING ACCOUNT 👑⚡</h2>
+                <p class="modal-sub" style="margin-bottom:0;">Register or login to sync your chess profile across devices</p>
+            </div>
+
+            <!-- AUTH NAVIGATION TABS -->
+            <div class="auth-tabs-row">
+                <button type="button" class="auth-tab-btn active" id="tab-btn-register" data-auth-tab="register">
+                    ✨ Create Account
+                </button>
+                <button type="button" class="auth-tab-btn" id="tab-btn-login" data-auth-tab="login">
+                    🔑 Switch Device / Login
+                </button>
+                <button type="button" class="auth-tab-btn" id="tab-btn-guest" data-auth-tab="guest">
+                    ⚡ Guest
+                </button>
+            </div>
+
+            <!-- 1. CREATE ACCOUNT FORM -->
+            <div id="auth-register-form">
+                <!-- GOOGLE ONE-CLICK SIGN-IN -->
+                <button type="button" class="google-auth-btn" id="reg-google-btn">
+                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
+                    <span>Sign up with Google</span>
+                </button>
+                <div class="auth-divider"><span>OR REGISTER WITH EMAIL</span></div>
+
+                <!-- User ID (Must be unique) -->
+                <div class="auth-input-group">
+                    <div class="auth-label-row">
+                        <label class="auth-label" for="reg-userid-input">👤 Unique User ID</label>
+                        <span class="auth-status-badge" id="reg-userid-status">Required</span>
+                    </div>
+                    <input type="text" id="reg-userid-input" class="setup-input" placeholder="e.g. viaan_king (3-20 letters/numbers)" autocomplete="off">
+                    <span style="font-size:0.68rem; color:var(--text-muted); margin-top:2px; display:block;">Cannot be the same as any other player</span>
+                </div>
+
+                <!-- Show Name (Display Name) -->
+                <div class="auth-input-group">
+                    <div class="auth-label-row">
+                        <label class="auth-label" for="reg-showname-input">👑 Show Name (Display Name)</label>
+                    </div>
+                    <input type="text" id="reg-showname-input" class="setup-input" placeholder="e.g. Viaan Patel" maxlength="30">
+                </div>
+
+                <!-- Password -->
+                <div class="auth-input-group">
+                    <div class="auth-label-row">
+                        <label class="auth-label" for="reg-password-input">🔒 Password</label>
+                        <span style="font-size:0.68rem; color:var(--text-muted);">Min. 6 chars</span>
+                    </div>
+                    <input type="password" id="reg-password-input" class="setup-input" placeholder="Enter secure password">
+                </div>
+
+                <!-- Email Slot with Verification -->
+                <div class="auth-input-group">
+                    <div class="auth-label-row">
+                        <label class="auth-label" for="reg-email-input">📧 Email Address (Any Provider)</label>
+                        <span class="auth-status-badge unverified" id="reg-email-status">⚠️ Unverified</span>
+                    </div>
+                    <div class="auth-action-row">
+                        <input type="email" id="reg-email-input" class="setup-input" placeholder="e.g. name@outlook.com, @hotmail.com, @yahoo.com, @gmail.com">
+                        <button type="button" class="auth-otp-btn" id="reg-email-send-otp-btn">📧 Check Email</button>
+                    </div>
+                    <span style="font-size:0.68rem; color:var(--text-muted); margin-top:2px; display:block;">Supports Outlook, Hotmail, Live, Yahoo, Gmail &amp; all email providers. Verification email sent on sign up.</span>
+                </div>
+
+                <!-- Submit Button -->
+                <button type="button" class="start-btn" id="reg-submit-btn" style="width:100%; margin-top:8px;">
+                    CREATE ACCOUNT & ENTER ⚡
+                </button>
+            </div>
+
+            <!-- 2. LOGIN FORM (SWITCH DEVICE) -->
+            <div id="auth-login-form" class="hidden">
+                <div style="background:rgba(0, 245, 212, 0.08); border:1px solid rgba(0,245,212,0.2); border-radius:8px; padding:10px; margin-bottom:14px; font-size:0.78rem; color:var(--text-muted);">
+                    📲 <strong>Play on Any Device:</strong> Sign in with your registered Email (Outlook, Hotmail, Live, Yahoo, Gmail, etc.) or User ID to sync your rating, streak &amp; history!
+                </div>
+
+                <!-- GOOGLE ONE-CLICK SIGN-IN -->
+                <button type="button" class="google-auth-btn" id="login-google-btn">
+                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
+                    <span>Sign in with Google</span>
+                </button>
+                <div class="auth-divider"><span>OR SIGN IN WITH ACCOUNT</span></div>
+
+                <div class="auth-input-group">
+                    <label class="auth-label" for="login-id-input">👤 Email or User ID</label>
+                    <input type="text" id="login-id-input" class="setup-input" placeholder="Enter email or User ID">
+                </div>
+
+                <div class="auth-input-group" style="margin-bottom:6px;">
+                    <label class="auth-label" for="login-password-input">🔒 Password</label>
+                    <input type="password" id="login-password-input" class="setup-input" placeholder="Enter your password">
+                </div>
+
+                <div style="text-align:right; margin-bottom:12px;">
+                    <button type="button" class="auth-text-link" id="auth-forgot-password-btn">Forgot Password?</button>
+                </div>
+
+                <button type="button" class="start-btn" id="login-submit-btn" style="width:100%; margin-top:4px;">
+                    LOG IN & SYNC ACCOUNT ⚡
+                </button>
+
+                <div style="margin-top:16px; border-top:1px solid rgba(255,255,255,0.08); padding-top:12px;">
+                    <div class="auth-label" style="margin-bottom:6px;">☁️ Or Transfer Cloud Data Key</div>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="secondary-btn" id="login-import-key-btn" style="flex:1; font-size:0.75rem; padding:8px;">
+                            📥 Import Sync Key
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. GUEST MODE FORM -->
+            <div id="auth-guest-form" class="hidden text-center" style="padding:10px 0;">
+                <div style="font-size:2.2rem; margin-bottom:8px;">⚡</div>
+                <h3 style="font-size:1.1rem; color:#fff; margin-bottom:6px;">Quick Play as Guest</h3>
+                <p style="font-size:0.8rem; color:var(--text-muted); line-height:1.4; margin-bottom:16px;">
+                    Play immediately without an account. Your match history and daily puzzles will be saved on this device. You can register an account with any Email anytime to sync your score across devices!
+                </p>
+                <button type="button" class="start-btn" id="guest-continue-btn" style="width:100%;">
+                    CONTINUE AS GUEST ⚡
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- EDIT ACCOUNT DETAILS MODAL (NAME, PROFILE PICTURE) -->
+    <div class="modal-overlay hidden" id="edit-account-modal">
+        <div class="modal-card">
+            <button type="button" class="modal-close-btn" id="edit-account-close-btn">&times;</button>
+            <h2 class="glow-text">EDIT ACCOUNT DETAILS ✏️</h2>
+            <p class="modal-sub">Update your display name and profile picture</p>
+            <div class="auth-input-group">
+                <label class="auth-label" for="edit-acc-name">👑 Show Name</label>
+                <input type="text" id="edit-acc-name" class="setup-input" placeholder="Enter your display name" maxlength="30">
+            </div>
+            <div class="auth-input-group">
+                <label class="auth-label" for="edit-acc-avatar-url">📷 Profile Picture URL (optional)</label>
+                <input type="url" id="edit-acc-avatar-url" class="setup-input" placeholder="https://...">
+            </div>
+            <div style="display:flex; gap:10px; margin-top:12px;">
+                <button type="button" class="secondary-btn" id="edit-acc-avatar-picker-btn" style="flex:1;">🖼️ Choose Photo</button>
+                <button type="button" class="start-btn" id="edit-acc-save-btn" style="flex:1;">SAVE DETAILS ⚡</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- FIRST-LAUNCH LEGAL CONSENT MODAL -->
+    <div class="modal-overlay hidden" id="consent-modal" style="z-index: 9999;">
+        <div class="modal-card consent-modal-card">
+            <div style="text-align:center; margin-bottom:14px;">
+                <div style="font-size:2.4rem; margin-bottom:6px;">👑⚡</div>
+                <h2 class="glow-text" style="font-size:1.3rem; margin-bottom:4px;">WELCOME TO ELECTRO KING</h2>
+                <p class="modal-sub" style="margin-bottom:0;">Think Smart. Play Strong. Rule the Board.</p>
+            </div>
+            <p style="font-size:0.82rem; color:var(--text-muted); line-height:1.45; margin-bottom:14px;">
+                Before continuing, please read and accept our Terms & Conditions and Privacy Policy. Both agreements are required for all players, including Guest mode.
+            </p>
+            <div class="consent-checkbox-list">
+                <label class="consent-check-row" for="consent-terms-checkbox">
+                    <input type="checkbox" id="consent-terms-checkbox">
+                    <span>I agree to the <a href="terms.html" target="_blank" class="consent-doc-link">Terms & Conditions</a></span>
+                </label>
+                <label class="consent-check-row" for="consent-privacy-checkbox">
+                    <input type="checkbox" id="consent-privacy-checkbox">
+                    <span>I have read and understood the <a href="privacy.html" target="_blank" class="consent-doc-link">Privacy Policy</a></span>
+                </label>
+            </div>
+            <div class="consent-actions-row">
+                <button type="button" class="secondary-btn" id="consent-exit-btn">Exit App</button>
+                <button type="button" class="start-btn" id="consent-accept-btn" disabled>Accept & Continue ⚡</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PROFILE AVATAR PICKER MODAL -->
+    <div class="modal-overlay hidden" id="avatar-modal">
+        <div class="modal-card">
+            <button type="button" class="modal-close-btn" id="avatar-close-btn">&times;</button>
+            <h2 class="glow-text">EDIT PROFILE PICTURE 📷</h2>
+            <p class="modal-sub">Upload a custom photo or choose an avatar icon</p>
+            
+            <div class="avatar-modal-body">
+                <div class="avatar-modal-current">
+                    <div class="avatar-ring large-ring" id="modal-preview-ring">
+                        <img id="modal-preview-img" class="avatar-custom-img hidden" src="" alt="Avatar">
+                        <span class="avatar-emoji" id="modal-preview-emoji">👑</span>
+                    </div>
+                    <span class="avatar-modal-lbl" id="modal-preview-lbl">Preview</span>
+                </div>
+
+                <!-- Custom Photo Upload Buttons -->
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                    <label class="setup-label">📷 Custom Photo (JPG, PNG, WebP &le; 5MB)</label>
+                    <button type="button" class="start-btn" id="modal-upload-btn" style="width:100%; padding:10px; font-size:0.82rem;">
+                        📁 Choose Photo from Device
+                    </button>
+                    <button type="button" class="secondary-btn" id="modal-default-avatar-btn" style="width:100%; padding:8px; font-size:0.75rem;">
+                        👑 Restore Default Avatar
+                    </button>
+                </div>
+
+                <label class="setup-label" style="margin-top:6px;">⚡ Or Select an Avatar Icon</label>
+                <div class="avatar-emoji-grid" id="avatar-emoji-grid">
+                    <button type="button" class="avatar-emoji-btn active" data-emoji="👑">👑</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="⚡">⚡</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="🔥">🔥</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="🛡️">🛡️</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="⚔️">⚔️</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="🤖">🤖</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="🌌">🌌</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="💎">💎</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="🐉">🐉</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="🦁">🦁</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="🦅">🦅</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="🐺">🐺</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="🏆">🏆</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="🎯">🎯</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="🚀">🚀</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="⭐">⭐</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="😎">😎</button>
+                    <button type="button" class="avatar-emoji-btn" data-emoji="🐱">🐱</button>
+                </div>
+
+                <div style="display:flex; gap:8px; margin-top:14px;">
+                    <button type="button" class="start-btn" id="avatar-save-btn" style="flex:1;">
+                        CONFIRM &amp; SAVE ⚡
+                    </button>
+                    <button type="button" class="secondary-btn" id="avatar-cancel-btn" style="flex:1;">
+                        CANCEL
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- RESET STATS CONFIRMATION MODAL -->
+    <div class="modal-overlay hidden" id="reset-stats-modal">
+        <div class="modal-card text-center">
+            <h2 class="glow-text">RESET CAREER STATS? ⚠️</h2>
+            <p class="modal-sub">This will permanently reset your match statistics, win streaks, and recorded games. Unlocked achievements remain intact.</p>
+            <div style="display:flex; gap:8px; margin-top:16px;">
+                <button type="button" id="reset-stats-confirm-btn" class="secondary-btn" style="flex:1; border-color:#ef4444; color:#ef4444;">YES, RESET</button>
+                <button type="button" id="reset-stats-cancel-btn" class="start-btn" style="flex:1;">CANCEL</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MATCH OPTIONS & THEME MODAL -->
+    <div class="modal-overlay hidden" id="match-options-modal">
+        <div class="modal-card">
+            <button type="button" class="modal-close-btn" id="match-options-close-btn">&times;</button>
+            <h2 class="glow-text">⚙️ MATCH OPTIONS</h2>
+            <p class="modal-sub">Customize your battlefield aesthetic & controls</p>
+            
+            <div style="margin-top: 10px;">
+                <label class="setup-label">🎨 Board Theme</label>
+                <div class="theme-toggle-grid">
+                    <button type="button" class="theme-card-btn active" data-theme="cyber">
+                        <span class="theme-swatch cyber"></span>
+                        <span class="theme-name">⚡ Electro</span>
+                    </button>
+                    <button type="button" class="theme-card-btn" data-theme="obsidian">
+                        <span class="theme-swatch obsidian"></span>
+                        <span class="theme-name">🌌 Obsidian</span>
+                    </button>
+                    <button type="button" class="theme-card-btn" data-theme="gold">
+                        <span class="theme-swatch gold"></span>
+                        <span class="theme-name">👑 Gold</span>
+                    </button>
+                    <button type="button" class="theme-card-btn" data-theme="matrix">
+                        <span class="theme-swatch matrix"></span>
+                        <span class="theme-name">🌲 Matrix</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="settings-card" style="margin-top: 12px; padding: 10px 12px;">
+                <div class="pref-row">
+                    <span>🔊 Sound Effects</span>
+                    <input type="checkbox" id="modal-sound-toggle" checked>
+                </div>
+                <div class="pref-row">
+                    <span>📳 Haptic Vibration</span>
+                    <input type="checkbox" id="modal-vibrate-toggle" checked>
+                </div>
+                <div class="pref-row">
+                    <span>📐 Coordinates</span>
+                    <input type="checkbox" id="modal-coords-toggle" checked>
+                </div>
+                <div class="pref-row">
+                    <span>📊 Advantage Bar</span>
+                    <input type="checkbox" id="modal-eval-toggle" checked>
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 8px; margin-top: 14px;">
+                <button type="button" id="flip-board-btn" class="secondary-btn" style="flex: 1;">🔄 Flip Board</button>
+                <button type="button" id="match-options-done-btn" class="start-btn" style="flex: 1;">DONE ⚔️</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- RESIGN CONFIRMATION MODAL -->
+    <div class="modal-overlay hidden" id="resign-modal">
+        <div class="modal-card text-center">
+            <h2 class="glow-text">RESIGN MATCH? 🏳️</h2>
+            <p class="modal-sub" id="resign-modal-sub">Are you sure you wish to resign? Victory will be conceded to your opponent.</p>
+            <div style="display:flex; gap:8px; margin-top:16px;">
+                <button id="resign-confirm-btn" class="secondary-btn" style="flex:1; border-color:#ef4444; color:#ef4444;">YES, RESIGN</button>
+                <button id="resign-cancel-btn" class="start-btn" style="flex:1;">CONTINUE MATCH ⚔️</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DRAW OFFER MODAL -->
+    <div class="modal-overlay hidden" id="draw-modal">
+        <div class="modal-card text-center">
+            <h2 class="glow-text">OFFER DRAW? 🤝</h2>
+            <p class="modal-sub" id="draw-modal-desc">Propose a draw to end this match peacefully.</p>
+            <div style="display:flex; gap:8px; margin-top:16px;">
+                <button id="draw-confirm-btn" class="start-btn" style="flex:1;">OFFER DRAW 🤝</button>
+                <button id="draw-cancel-btn" class="secondary-btn" style="flex:1;">CANCEL</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- OPPONENT DRAW RESPONSE MODAL (PASS & PLAY) -->
+    <div class="modal-overlay hidden" id="draw-respond-modal">
+        <div class="modal-card text-center">
+            <h2 class="glow-text">DRAW OFFERED 🤝</h2>
+            <p class="modal-sub" id="draw-respond-desc">Your opponent has offered a draw. Do you accept?</p>
+            <div style="display:flex; gap:8px; margin-top:16px;">
+                <button id="draw-accept-btn" class="start-btn" style="flex:1;">ACCEPT DRAW 🤝</button>
+                <button id="draw-decline-btn" class="secondary-btn" style="flex:1;">DECLINE ⚔️</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PC KEYBOARD SHORTCUTS MODAL -->
+    <div class="modal-overlay hidden" id="shortcuts-modal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>⌨️ PC Keyboard Shortcuts</h3>
+                <button class="modal-close-btn" id="shortcuts-close-btn">&times;</button>
+            </div>
+            <p class="modal-sub">Master keyboard controls for desktop play:</p>
+            <div class="shortcuts-list-widget">
+                <div class="shortcut-row">
+                    <span class="shortcut-keys"><kbd>←</kbd> / <kbd>→</kbd></span>
+                    <span class="shortcut-desc">Step backward / forward through match moves</span>
+                </div>
+                <div class="shortcut-row">
+                    <span class="shortcut-keys"><kbd>↑</kbd> / <kbd>↓</kbd></span>
+                    <span class="shortcut-desc">Jump to match start / return to live position</span>
+                </div>
+                <div class="shortcut-row">
+                    <span class="shortcut-keys"><kbd>Z</kbd> or <kbd>U</kbd></span>
+                    <span class="shortcut-desc">Undo last move</span>
+                </div>
+                <div class="shortcut-row">
+                    <span class="shortcut-keys"><kbd>H</kbd></span>
+                    <span class="shortcut-desc">Request tactical advice / hint</span>
+                </div>
+                <div class="shortcut-row">
+                    <span class="shortcut-keys"><kbd>F</kbd></span>
+                    <span class="shortcut-desc">Flip board orientation (White ↔ Black)</span>
+                </div>
+                <div class="shortcut-row">
+                    <span class="shortcut-keys"><kbd>Esc</kbd></span>
+                    <span class="shortcut-desc">Close dialog / return to match</span>
+                </div>
+                <div class="shortcut-row">
+                    <span class="shortcut-keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span>
+                    <span class="shortcut-desc">Switch Tabs (1: Home, 2: Tactics, 3: Profile)</span>
+                </div>
+                <div class="shortcut-row">
+                    <span class="shortcut-keys"><kbd>F11</kbd></span>
+                    <span class="shortcut-desc">Toggle fullscreen mode</span>
+                </div>
+                <div class="shortcut-row">
+                    <span class="shortcut-keys"><kbd>Mouse</kbd></span>
+                    <span class="shortcut-desc">Click-to-move OR Drag-and-drop pieces</span>
+                </div>
+            </div>
+            <div style="margin-top: 14px;">
+                <button type="button" class="start-btn" id="shortcuts-done-btn" style="width: 100%;">GOT IT ⚡</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- BOOK-STYLE FIRST-LAUNCH INTRO MODAL (LEFT/RIGHT PAGES) -->
+    <div class="modal-overlay hidden" id="intro-book-modal" style="z-index: 9998;">
+        <div class="modal-card" style="max-width:420px; text-align:center;">
+            <div id="intro-book-page-content" style="min-height:190px; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:10px 6px;"></div>
+            <div id="intro-book-dots" style="display:flex; justify-content:center; gap:8px; margin:10px 0 14px;"></div>
+            <div style="display:flex; gap:10px;">
+                <button type="button" class="secondary-btn" id="intro-prev-btn" style="flex:1;">◀ Prev</button>
+                <button type="button" class="start-btn" id="intro-next-btn" style="flex:1;">Next ▶</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- WHAT'S NEW AFTER UPDATE MODAL (SHOWN ONCE PER VERSION) -->
+    <div class="modal-overlay hidden" id="whats-new-modal" style="z-index: 9997;">
+        <div class="modal-card" style="max-width:420px;">
+            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v1.2.13 ⚡</h2>
+            <p class="modal-sub" style="text-align:center;">Latest improvements &amp; fixes</p>
+            <ul style="font-size:0.84rem; color:#e2e8f0; line-height:1.6; padding-left:18px; margin:10px 0 16px;">
+                <li><b>Stockfish Engine:</b> Official Stockfish AI &amp; Infinite Stockfish Tactics puzzles.</li>
+                <li><b>Online Friend Match:</b> Play live with a 6-digit Room Code, bottom Copy box, and opponent profile sync.</li>
+                <li><b>Global Leaderboard:</b> Compete by Points, Wins &amp; Hours Played.</li>
+                <li><b>Book-Style Intro:</b> Swipeable left/right pages for new players.</li>
+            </ul>
+            <button type="button" class="start-btn" id="whats-new-close-btn" style="width:100%;">AWESOME! ⚡</button>
+        </div>
+    </div>
+
+    <!-- IN-GAME TOAST NOTIFICATION CONTAINER -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- FIREBASE COMPAT SDKs (Production Web & Android Interoperable) -->
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
+    <script src="firebase-service.js?v=45"></script>
+
+    <script src="game.js?v=45"></script>
+    <script>
+        // Service Worker registration for PWA
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js')
+                    .then(reg => console.log('Service Worker registered successfully!', reg.scope))
+                    .catch(err => console.log('Service Worker registration failed: ', err));
+            });
+        }
+    </script>
+</body>
+</html>

@@ -434,7 +434,25 @@ let captured = { white: [], black: [] };
 let gameMode = 'ai'; // 'ai', 'local'
 let playerSide = 'white';
 let botSide = 'black';
-let difficulty = 2;
+let aiElo = parseInt(localStorage.getItem('electro_ai_elo') || '800', 10);
+let difficulty = aiElo < 600 ? 1 : (aiElo < 1300 ? 2 : (aiElo < 2000 ? 3 : 4));
+
+function getEloRankInfo(elo) {
+    const e = Math.max(100, Math.min(2800, parseInt(elo, 10) || 800));
+    let title = 'Beginner';
+    if (e >= 2400) title = 'Grandmaster';
+    else if (e >= 2000) title = 'Master';
+    else if (e >= 1600) title = 'Expert';
+    else if (e >= 1200) title = 'Intermediate';
+    else if (e >= 800) title = 'Club Player';
+    else if (e >= 400) title = 'Novice';
+
+    const ratio = (e - 100) / 2700;
+    const skill = Math.round(ratio * 20);
+    const depth = Math.max(1, Math.round(1 + ratio * 13));
+    const movetime = Math.round(150 + ratio * 1050);
+    return { elo: e, title, skill, depth, movetime };
+}
 let playerNames = { white: playerProfile.name, black: 'CyberKnight 🛡️' };
 let isGameOver = false;
 let isGamePaused = false;
@@ -1443,12 +1461,7 @@ function make2PlayerAIMove() {
         return;
     }
 
-    const sfConfig = {
-        1: { skill: 1, depth: 3, movetime: 250 },
-        2: { skill: 6, depth: 6, movetime: 450 },
-        3: { skill: 12, depth: 9, movetime: 700 },
-        4: { skill: 20, depth: 12, movetime: 1000 }
-    }[difficulty] || { skill: 6, depth: 6, movetime: 450 };
+    const sfConfig = getEloRankInfo(aiElo);
 
     const fen = boardToFen(board, botSide);
     let sfHandled = false;
@@ -3030,13 +3043,36 @@ function setupEventListeners() {
             isManualFlipped = true;
         });
     }
-    document.querySelectorAll('.bot-card').forEach(card => {
-        card.addEventListener('click', () => {
-            document.querySelectorAll('.bot-card').forEach(c => c.classList.remove('active'));
-            card.classList.add('active');
-            difficulty = parseInt(card.dataset.diff, 10) || 2;
+    const eloSlider = document.getElementById('ai-elo-slider');
+    const eloDisplay = document.getElementById('ai-elo-display');
+    const randomEloBtn = document.getElementById('ai-random-elo-btn');
+
+    const updateAiEloUI = (newElo) => {
+        const info = getEloRankInfo(newElo);
+        aiElo = info.elo;
+        difficulty = aiElo < 600 ? 1 : (aiElo < 1300 ? 2 : (aiElo < 2000 ? 3 : 4));
+        localStorage.setItem('electro_ai_elo', String(aiElo));
+        if (eloSlider) eloSlider.value = String(aiElo);
+        if (eloDisplay) eloDisplay.textContent = `${aiElo} Elo • ${info.title}`;
+    };
+
+    if (eloSlider) {
+        updateAiEloUI(aiElo);
+        eloSlider.addEventListener('input', () => {
+            updateAiEloUI(eloSlider.value);
         });
-    });
+    }
+    if (randomEloBtn) {
+        randomEloBtn.addEventListener('click', () => {
+            const steps = Math.floor((2800 - 100) / 50) + 1;
+            const randElo = 100 + Math.floor(Math.random() * steps) * 50;
+            updateAiEloUI(randElo);
+            if (typeof showToast === 'function') {
+                const info = getEloRankInfo(randElo);
+                showToast(`🎲 Random Opponent: ${randElo} Elo (${info.title})`);
+            }
+        });
+    }
     
         
     // COMMENCE BATTLE ⚔️ (HOME START BUTTON)
@@ -4831,7 +4867,7 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
         else players.push(myEntry);
     }
 
-    const field = (currentLeaderboardSort === 'wins' || currentLeaderboardSort === 'playTimeSeconds') ? currentLeaderboardSort : 'points';
+    const field = currentLeaderboardSort === 'wins' ? 'wins' : 'points';
     players.sort((a, b) => ((b[field] || 0) - (a[field] || 0)) || ((b.points || 0) - (a.points || 0)));
 
     const myRank = myId ? (players.findIndex(p => p.id === myId) + 1) : 0;
@@ -4849,13 +4885,11 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
             const item = document.createElement('div');
             item.className = 'history-item';
             const isMe = myId && p.id === myId;
-            const valLabel = field === 'wins'
-                ? `${p.wins || 0} wins`
-                : (field === 'playTimeSeconds' ? formatPlayHours(p.playTimeSeconds) : `${p.points || 0} pts`);
+            const valLabel = field === 'wins' ? `${p.wins || 0} wins` : `${p.points || 0} pts`;
             item.innerHTML = `
                 <div class="history-item-left">
                     <span class="history-item-title">${medals[idx] || `#${idx + 1}`} ${p.name}${isMe ? ' (You)' : ''}</span>
-                    <span class="history-item-meta">${p.points || 0} pts • ${p.wins || 0} wins • ${formatPlayHours(p.playTimeSeconds)}</span>
+                    <span class="history-item-meta">${p.points || 0} pts • ${p.wins || 0} wins</span>
                 </div>
                 <span class="history-result-badge win">${valLabel}</span>
             `;

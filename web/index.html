@@ -283,31 +283,19 @@
                             </div>
                         </div>
 
-                        <!-- AI BOT SELECTION -->
+                        <!-- AI BOT SELECTION (ELO SLIDER + RANDOM) -->
                         <div class="home-card-section" id="home-ai-difficulty-section">
-                            <label class="setup-label" id="home-diff-label">🤖 Select AI Bot</label>
-                            <div class="bot-cards-grid">
-                                <button type="button" class="bot-card" data-diff="1">
-                                    <span class="bot-card-icon">⚡</span>
-                                    <span class="bot-card-name">Easy</span>
-                                    <span class="bot-card-rating">Sparky</span>
-                                </button>
-                                <button type="button" class="bot-card active" data-diff="2">
-                                    <span class="bot-card-icon">🛡️</span>
-                                    <span class="bot-card-name">Medium</span>
-                                    <span class="bot-card-rating">CyberKnight</span>
-                                </button>
-                                <button type="button" class="bot-card" data-diff="3">
-                                    <span class="bot-card-icon">👑</span>
-                                    <span class="bot-card-name">Difficult</span>
-                                    <span class="bot-card-rating">VoltQueen</span>
-                                </button>
-                                <button type="button" class="bot-card" data-diff="4">
-                                    <span class="bot-card-icon">🌌</span>
-                                    <span class="bot-card-name">Hard</span>
-                                    <span class="bot-card-rating">ElectroKing</span>
-                                </button>
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                                <label class="setup-label" id="home-diff-label" style="margin-bottom:0;">🤖 AI Strength</label>
+                                <span id="ai-elo-display" style="font-size:0.85rem; font-weight:700; color:var(--accent-cyan);">800 Elo • Club Player</span>
                             </div>
+                            <input type="range" id="ai-elo-slider" min="100" max="2800" step="50" value="800" style="width:100%; accent-color:var(--accent-cyan); cursor:pointer; margin-bottom:6px;">
+                            <div style="display:flex; justify-content:space-between; font-size:0.7rem; color:var(--text-muted); margin-bottom:10px;">
+                                <span>100 (Beginner)</span>
+                                <span>1400 (Intermediate)</span>
+                                <span>2800 (Grandmaster)</span>
+                            </div>
+                            <button type="button" class="secondary-btn" id="ai-random-elo-btn" style="width:100%; padding:9px; font-weight:700;">🎲 Random Opponent (100–2800 Elo)</button>
                         </div>
                     </div>
 
@@ -822,13 +810,12 @@
                 <div class="scrollable-screen-content">
                     <div class="home-header-banner">
                         <h2 class="glow-text">GLOBAL LEADERBOARD 🏆</h2>
-                        <p class="home-subtext">Real players ranked by Points, Wins &amp; Hours Played</p>
+                        <p class="home-subtext">Real players ranked by Points &amp; Wins</p>
                     </div>
                     <div class="puzzle-mode-bar" style="margin-bottom:4px;">
                         <div class="puzzle-mode-tabs" style="width:100%;">
                             <button type="button" class="puzzle-mode-btn active" id="lb-sort-points" data-lbsort="points">⚡ Points</button>
                             <button type="button" class="puzzle-mode-btn" id="lb-sort-wins" data-lbsort="wins">⚔️ Wins</button>
-                            <button type="button" class="puzzle-mode-btn" id="lb-sort-hours" data-lbsort="playTimeSeconds">⏱️ Hours</button>
                         </div>
                     </div>
                     <div class="settings-card">
