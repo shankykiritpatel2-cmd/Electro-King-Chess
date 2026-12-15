@@ -179,8 +179,12 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void signInWithGoogle() {
             runOnUiThread(() -> {
-                Intent signInIntent = googleSignInClient.getSignInIntent();
-                startActivityForResult(signInIntent, RC_SIGN_IN);
+                if (googleSignInClient != null) {
+                    googleSignInClient.signOut().addOnCompleteListener(MainActivity.this, task -> {
+                        Intent signInIntent = googleSignInClient.getSignInIntent();
+                        startActivityForResult(signInIntent, RC_SIGN_IN);
+                    });
+                }
             });
         }
 
