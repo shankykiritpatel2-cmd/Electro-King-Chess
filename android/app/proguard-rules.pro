@@ -17,3 +17,10 @@
 -keep class com.electroking.chess.MainActivity$WebAppInterface { *; }
 
 -keep class com.electroking.chess.** { *; }
+
+-keep class com.google.android.gms.** { *; }
+-dontwarn com.google.android.gms.**
+-keep class com.google.firebase.** { *; }
+-dontwarn com.google.firebase.**
+-keep class androidx.webkit.** { *; }
+-dontwarn androidx.webkit.**
