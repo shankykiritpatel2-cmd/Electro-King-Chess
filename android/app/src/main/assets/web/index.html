@@ -93,98 +93,46 @@
                         </div>
                     </div>
 
-                    <!-- MAIN MENU NAVIGATION ACTION CARDS -->
-                    <div class="menu-action-grid">
-                        
-                        <!-- HERO: PLAY CHESS -->
-                        <div class="menu-action-card hero-play-card" id="menu-card-play">
-                            <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-                                <div>
-                                    <div class="menu-card-icon-box">⚔️</div>
-                                    <div class="menu-card-title">PLAY CHESS <span class="menu-card-arrow">➔</span></div>
-                                    <div class="menu-card-sub">Start battle against AI bots or Pass & Play locally</div>
-                                </div>
+                    <!-- ALL-TIME TACTICS & GAME APPEARANCES -->
+                    <div class="settings-card" style="margin-bottom:12px;">
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; text-align:center;">
+                            <div style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:10px;">
+                                <div id="menu-stat-tactics" style="font-size:1.3rem; font-weight:800; color:var(--accent-cyan);">0</div>
+                                <div style="font-size:0.72rem; color:var(--text-muted);">🧩 Tactics Solved (All Time)</div>
+                            </div>
+                            <div style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:10px;">
+                                <div id="menu-stat-appearances" style="font-size:1.3rem; font-weight:800; color:var(--accent-gold);">0</div>
+                                <div style="font-size:0.72rem; color:var(--text-muted);">⚔️ Game Appearances</div>
                             </div>
                         </div>
+                    </div>
 
-                        <!-- 5 DAILY PUZZLES -->
-                        <div class="menu-action-card" id="menu-card-puzzles">
-                            <div class="menu-card-icon-box" style="background:rgba(139, 92, 246, 0.2); color:#a78bfa;">🧩</div>
-                            <div>
-                                <div class="menu-card-title">DAILY PUZZLES <span class="menu-card-arrow">➔</span></div>
-                                <div class="menu-card-sub">5 Brand-new tactical puzzles every day</div>
+                    <!-- LAST 5 MATCHES -->
+                    <div class="settings-card" style="margin-bottom:12px;">
+                        <div class="history-header">
+                            <h4 class="settings-heading">📜 Last 5 Matches</h4>
+                        </div>
+                        <div class="history-list" id="menu-last-5-matches">
+                            <div class="history-empty-state"><span>No matches played yet.</span></div>
+                        </div>
+                    </div>
+
+                    <!-- TOP 5 LEADERBOARD -->
+                    <div class="settings-card" style="margin-bottom:12px;">
+                        <div class="history-header" style="display:flex; justify-content:space-between; align-items:center;">
+                            <h4 class="settings-heading" style="margin:0;">🏆 Top 5 Leaderboard</h4>
+                            <div style="display:flex; gap:6px;">
+                                <button type="button" class="puzzle-mode-btn active" id="menu-lb-points-btn" style="padding:4px 10px; font-size:0.72rem;" onclick="if(typeof renderLeaderboardUI==='function')renderLeaderboardUI('points');this.classList.add('active');document.getElementById('menu-lb-wins-btn').classList.remove('active');">Points</button>
+                                <button type="button" class="puzzle-mode-btn" id="menu-lb-wins-btn" style="padding:4px 10px; font-size:0.72rem;" onclick="if(typeof renderLeaderboardUI==='function')renderLeaderboardUI('wins');this.classList.add('active');document.getElementById('menu-lb-points-btn').classList.remove('active');">Wins</button>
                             </div>
                         </div>
-
-                        <!-- PLAYER PROFILE & STATS -->
-                        <div class="menu-action-card" id="menu-card-profile">
-                            <div class="menu-card-icon-box" style="background:rgba(234, 179, 8, 0.2); color:#facc15;">👑</div>
-                            <div>
-                                <div class="menu-card-title">MY PROFILE <span class="menu-card-arrow">➔</span></div>
-                                <div class="menu-card-sub">Career stats, bot records & achievements</div>
-                            </div>
-                        </div>
-
-                        <!-- SETTINGS & ABOUT -->
-                        <div class="menu-action-card" id="menu-card-settings" style="grid-column: span 2;">
-                            <div style="display:flex; align-items:center; gap:14px;">
-                                <div class="menu-card-icon-box" style="margin-bottom:0; background:rgba(59, 130, 246, 0.2); color:#60a5fa;">⚙️</div>
-                                <div style="flex:1;">
-                                    <div class="menu-card-title">SETTINGS & ABOUT <span class="menu-card-arrow">➔</span></div>
-                                    <div class="menu-card-sub">Member info, account sync, themes, audio & legal pages</div>
-                                </div>
-                            </div>
+                        <div class="history-list" id="menu-top5-leaderboard">
+                            <div class="history-empty-state"><span>⚡ Loading leaderboard...</span></div>
                         </div>
                     </div>
 
                     <!-- WEBSITE ADSENSE SLOT (HIDDEN UNTIL ADSENSE APPROVED & CONFIGURED) -->
                     <div class="web-ad-container hidden" id="web-adsense-home" data-ad-slot="home"></div>
-
-                    <!-- QUICK PLAY DIRECT LAUNCHER (VS 4 BOTS) -->
-                    <div class="quick-play-section">
-                        <div class="quick-play-header">
-                            <span class="quick-play-title">⚡ Instant Quick Play</span>
-                            <span style="font-size:0.7rem; color:var(--text-muted);">Tap to battle</span>
-                        </div>
-                        <div class="quick-bots-grid">
-                            <button type="button" class="quick-bot-btn" id="quick-play-sparky" data-diff="1">
-                                <span class="quick-bot-icon">⚡</span>
-                                <span class="quick-bot-name">Easy</span>
-                                <span class="quick-bot-elo">Sparky</span>
-                            </button>
-                            <button type="button" class="quick-bot-btn" id="quick-play-cyberknight" data-diff="2">
-                                <span class="quick-bot-icon">🛡️</span>
-                                <span class="quick-bot-name">Medium</span>
-                                <span class="quick-bot-elo">CyberKnight</span>
-                            </button>
-                            <button type="button" class="quick-bot-btn" id="quick-play-voltqueen" data-diff="3">
-                                <span class="quick-bot-icon">👑</span>
-                                <span class="quick-bot-name">Difficult</span>
-                                <span class="quick-bot-elo">VoltQueen</span>
-                            </button>
-                            <button type="button" class="quick-bot-btn" id="quick-play-electroking" data-diff="4">
-                                <span class="quick-bot-icon">🌌</span>
-                                <span class="quick-bot-name">Hard</span>
-                                <span class="quick-bot-elo">ElectroKing</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- TODAY'S TACTICS PREVIEW BAR -->
-                    <div class="daily-preview-banner">
-                        <div class="daily-preview-left">
-                            <div class="daily-preview-date" id="menu-daily-date-label">Today's Puzzles</div>
-                            <div class="daily-preview-heading">5 Daily Checkmate Challenges</div>
-                            <div class="daily-pills-row" id="menu-daily-pills">
-                                <span class="daily-mini-dot">1</span>
-                                <span class="daily-mini-dot">2</span>
-                                <span class="daily-mini-dot">3</span>
-                                <span class="daily-mini-dot">4</span>
-                                <span class="daily-mini-dot">5</span>
-                            </div>
-                        </div>
-                        <button type="button" class="daily-solve-btn" id="menu-daily-solve-btn">SOLVE 🧩</button>
-                    </div>
 
                 </div>
             </section>
@@ -211,6 +159,20 @@
                             <div class="mode-toggle-group">
                                 <button type="button" class="mode-btn active" id="home-2p-mode-ai">vs. AI Bot 🤖</button>
                                 <button type="button" class="mode-btn" id="home-2p-mode-local">Pass & Play 👥</button>
+                                <button type="button" class="mode-btn" id="home-2p-mode-online">Online Friend 🌐</button>
+                            </div>
+                        </div>
+
+                        <!-- ONLINE FRIEND MATCH (ROOM CODE) -->
+                        <div class="home-card-section hidden" id="home-online-section">
+                            <label class="setup-label">🌐 Online Friend Match</label>
+                            <p style="font-size:0.75rem; color:var(--text-muted); margin-bottom:8px;">Play live with a friend on another phone using a 6-digit Room Code.</p>
+                            <div style="display:flex; gap:8px; margin-bottom:8px;">
+                                <button type="button" class="primary-btn" id="online-create-room-btn" style="flex:1; padding:10px;">⚡ Create Room</button>
+                            </div>
+                            <div style="display:flex; gap:8px;">
+                                <input type="text" id="online-room-code-input" class="setup-input" placeholder="Enter 6-digit code" maxlength="6" style="flex:1;">
+                                <button type="button" class="secondary-btn" id="online-join-room-btn" style="padding:10px 14px;">Join 🤝</button>
                             </div>
                         </div>
 
@@ -312,19 +274,6 @@
 
                     <div class="home-action-row">
                         <button id="home-start-btn" class="start-btn">START BATTLE ⚔️</button>
-                    </div>
-
-                    <!-- ONLINE FRIEND MATCH (ROOM CODE) -->
-                    <div class="settings-card" style="margin-top:12px;">
-                        <h4 class="settings-heading">🌐 Online Friend Match</h4>
-                        <p style="font-size:0.75rem; color:var(--text-muted); margin-bottom:8px;">Play live with a friend on another phone using a 6-digit Room Code.</p>
-                        <div style="display:flex; gap:8px; margin-bottom:8px;">
-                            <button type="button" class="primary-btn" id="online-create-room-btn" style="flex:1; padding:10px;">⚡ Create Room</button>
-                        </div>
-                        <div style="display:flex; gap:8px;">
-                            <input type="text" id="online-room-code-input" class="setup-input" placeholder="Enter 6-digit code" maxlength="6" style="flex:1;">
-                            <button type="button" class="secondary-btn" id="online-join-room-btn" style="padding:10px 14px;">Join 🤝</button>
-                        </div>
                     </div>
                 </div>
             </section>

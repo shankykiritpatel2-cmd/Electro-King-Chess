@@ -2973,30 +2973,52 @@ function setupEventListeners() {
     // 2P Play Mode: vs AI vs Pass & Play
     const modeAiBtn = document.getElementById('home-2p-mode-ai');
     const modeLocalBtn = document.getElementById('home-2p-mode-local');
+    const modeOnlineBtn = document.getElementById('home-2p-mode-online');
     const pNameSec = document.getElementById('home-player-name-section');
     const localNamesSec = document.getElementById('home-local-names-section');
+    const onlineSec = document.getElementById('home-online-section');
     const sideSec = document.getElementById('home-side-select-section');
     const diffSec = document.getElementById('home-ai-difficulty-section');
+    const startBtnRow = document.querySelector('.home-action-row');
     
     if (modeAiBtn && modeLocalBtn) {
         modeAiBtn.addEventListener('click', () => {
             modeAiBtn.classList.add('active');
             modeLocalBtn.classList.remove('active');
+            if (modeOnlineBtn) modeOnlineBtn.classList.remove('active');
             gameMode = 'ai';
             if (pNameSec) pNameSec.classList.remove('hidden');
             if (localNamesSec) localNamesSec.classList.add('hidden');
+            if (onlineSec) onlineSec.classList.add('hidden');
             if (sideSec) sideSec.classList.remove('hidden');
             if (diffSec) diffSec.classList.remove('hidden');
+            if (startBtnRow) startBtnRow.classList.remove('hidden');
         });
         modeLocalBtn.addEventListener('click', () => {
             modeLocalBtn.classList.add('active');
             modeAiBtn.classList.remove('active');
+            if (modeOnlineBtn) modeOnlineBtn.classList.remove('active');
             gameMode = 'local';
             if (pNameSec) pNameSec.classList.add('hidden');
             if (localNamesSec) localNamesSec.classList.remove('hidden');
+            if (onlineSec) onlineSec.classList.add('hidden');
             if (sideSec) sideSec.classList.add('hidden');
             if (diffSec) diffSec.classList.add('hidden');
+            if (startBtnRow) startBtnRow.classList.remove('hidden');
         });
+        if (modeOnlineBtn) {
+            modeOnlineBtn.addEventListener('click', () => {
+                modeOnlineBtn.classList.add('active');
+                modeAiBtn.classList.remove('active');
+                modeLocalBtn.classList.remove('active');
+                if (pNameSec) pNameSec.classList.add('hidden');
+                if (localNamesSec) localNamesSec.classList.add('hidden');
+                if (onlineSec) onlineSec.classList.remove('hidden');
+                if (sideSec) sideSec.classList.add('hidden');
+                if (diffSec) diffSec.classList.add('hidden');
+                if (startBtnRow) startBtnRow.classList.add('hidden');
+            });
+        }
     }
     
     // Timer speed selection (Default: None = 0)
@@ -4914,11 +4936,43 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
         });
     };
 
+    const menuTop5El = document.getElementById('menu-top5-leaderboard');
     renderRows(listEl, players.slice(0, 5), '🏆 Sign in to appear on the Top 5 Leaderboard!');
+    renderRows(menuTop5El, players.slice(0, 5), '🏆 Sign in to appear on the Top 5 Leaderboard!');
     renderRows(fullListEl, players.slice(0, 50), '🏆 No ranked players yet. Sign in and play a match!');
 }
 
 function renderGameHistoryUI() {
+    const menuTacticsEl = document.getElementById('menu-stat-tactics');
+    const menuAppearancesEl = document.getElementById('menu-stat-appearances');
+    if (menuTacticsEl) menuTacticsEl.textContent = String(playerProfile.puzzles || 0);
+    if (menuAppearancesEl) menuAppearancesEl.textContent = String(playerProfile.matches || 0);
+
+    const menuLast5El = document.getElementById('menu-last-5-matches');
+    if (menuLast5El) {
+        try {
+            const games5 = JSON.parse(localStorage.getItem('electro_game_history') || '[]').slice(0, 5);
+            if (games5.length === 0) {
+                menuLast5El.innerHTML = '<div class="history-empty-state"><span>⚔️ No matches played yet.</span></div>';
+            } else {
+                menuLast5El.innerHTML = '';
+                games5.forEach(g => {
+                    const row = document.createElement('div');
+                    row.className = 'history-item';
+                    const res = (g.result || 'draw').toUpperCase();
+                    row.innerHTML = `
+                        <div class="history-item-left">
+                            <span class="history-item-title">${g.opponent || 'Opponent'}</span>
+                            <span class="history-item-meta">${g.mode || 'Match'} • ${g.date || ''}</span>
+                        </div>
+                        <span class="history-result-badge ${g.result === 'win' ? 'win' : ''}">${res}</span>
+                    `;
+                    menuLast5El.appendChild(row);
+                });
+            }
+        } catch (e) {}
+    }
+
     const listEl = document.getElementById('profile-history-list');
     if (!listEl) return;
     try {
