@@ -32,16 +32,16 @@
     <div class="game-container">
         <!-- APP HEADER -->
         <header class="game-header">
-            <div class="header-left" style="display:flex; align-items:center; gap:8px;">
-                <img src="assets/icon_192.png" alt="Logo" style="width:30px; height:30px; border-radius:8px; object-fit:cover;">
-                <div>
+            <div class="header-left" style="display:flex; flex-direction:row; align-items:center; gap:10px;">
+                <img src="assets/icon_192.png" alt="Logo" style="width:32px; height:32px; border-radius:8px; object-fit:cover; flex-shrink:0;">
+                <div style="display:flex; flex-direction:column;">
                     <h1 class="logo-title">ELECTRO KING</h1>
                     <span class="logo-by">by Viaan Patel</span>
                     <span id="header-mode-subtitle" class="hidden"></span>
                 </div>
             </div>
             
-            <div class="header-right">
+            <div class="header-right" style="display:flex; align-items:center; gap:6px;">
                 <div class="turn-status-widget" id="turn-banner" style="display: none;">
                     <span class="turn-dot-pulse" id="turn-dot"></span>
                     <span class="turn-label" id="turn-message">White's Turn</span>
@@ -181,9 +181,9 @@
                             <label class="setup-label">⏱️ Match Timer</label>
                             <div class="timer-toggle-group" id="home-timer-group">
                                 <button type="button" class="clock-btn active" data-time="0">♾️ None</button>
-                                <button type="button" class="clock-btn" data-time="600">⏱️ 10m</button>
                                 <button type="button" class="clock-btn" data-time="180">⚡ 3m Blitz</button>
                                 <button type="button" class="clock-btn" data-time="300">⏱️ 5m Rapid</button>
+                                <button type="button" class="clock-btn" data-time="600">⏱️ 10m</button>
                             </div>
                         </div>
 
