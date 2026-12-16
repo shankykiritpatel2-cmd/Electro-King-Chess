@@ -3064,8 +3064,8 @@ function setupEventListeners() {
     }
     if (randomEloBtn) {
         randomEloBtn.addEventListener('click', () => {
-            const steps = Math.floor((2800 - 100) / 50) + 1;
-            const randElo = 100 + Math.floor(Math.random() * steps) * 50;
+            const steps = Math.floor((2800 - 100) / 100) + 1;
+            const randElo = 100 + Math.floor(Math.random() * steps) * 100;
             updateAiEloUI(randElo);
             if (typeof showToast === 'function') {
                 const info = getEloRankInfo(randElo);
@@ -3102,7 +3102,18 @@ function setupEventListeners() {
                 showToast('⚠️ Undo is disabled in Online Friend Match.', 'warning');
                 return;
             }
-            if (history.length === 0 || isGameOver || isGamePaused) return;
+            if (history.length === 0) {
+                showToast('⚠️ Cannot undo: no moves played yet!', 'warning');
+                return;
+            }
+            if (isGameOver) {
+                showToast('⚠️ Cannot undo: match is already over!', 'warning');
+                return;
+            }
+            if (isGamePaused) {
+                showToast('⚠️ Resume the match first to undo.', 'warning');
+                return;
+            }
             if (replayIndex !== -1) returnToLiveGame();
             
             if (aiMoveTimeout) {
@@ -3200,7 +3211,8 @@ function setupEventListeners() {
                         if (p) score += (p.color === botSide ? 1 : -1) * vals[p.type];
                     }
                 }
-                const bot = BOT_PERSONALITIES[difficulty] || BOT_PERSONALITIES[2];
+        const info = getEloRankInfo(aiElo);
+        const bot = { name: `${info.title} Bot`, rating: `${info.elo} Elo` };
                 if (score <= 0.8) {
                     isGameOver = true;
                     stopClock();
@@ -4480,6 +4492,8 @@ function generateStockfishInfinitePuzzle(callback) {
     }
     if (resetConfirmBtn && resetStatsModal) {
         resetConfirmBtn.addEventListener('click', () => {
+            playerProfile.points = 0;
+            playerProfile.puzzles = 0;
             playerProfile.matches = 0;
             playerProfile.wins = 0;
             playerProfile.losses = 0;
@@ -4487,6 +4501,9 @@ function generateStockfishInfinitePuzzle(callback) {
             playerProfile.currentStreak = 0;
             playerProfile.bestStreak = 0;
             playerProfile.rating = 1200;
+            playerProfile.unlockedAchievements = [];
+            playerProfile.dailyPuzzlesCompleted = {};
+            if (typeof renderAchievements === 'function') renderAchievements();
             
             playerProfile.botRecords = {
                 1: { w: 0, l: 0, d: 0 },
