@@ -369,18 +369,18 @@
                         }
                     }
 
-                    const emailRes = await fetch('https://formsubmit.co/ajax/129f41df733c91a44346271b326bb65c', {
+                    const emailRes = await fetch('https://api.web3forms.com/submit', {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
                             'Accept': 'application/json'
                         },
                         body: JSON.stringify({
+                            access_key: 'd532f408-06e9-4fc6-a5df-4587e2e6320b',
                             name: name,
                             email: email,
-                            _subject: '[ELECTRO KING] ' + subject,
-                            message: message,
-                            referenceId: refId || 'DIRECT'
+                            subject: '[ELECTRO KING] ' + subject,
+                            message: message + (refId ? '\n\nReference ID: ' + refId : '')
                         })
                     });
 
