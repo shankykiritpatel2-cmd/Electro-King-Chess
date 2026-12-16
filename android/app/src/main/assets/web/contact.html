@@ -369,20 +369,18 @@
                         }
                     }
 
-                    const emailRes = await fetch('https://formsubmit.co/ajax/noctwebsitestudio@gmail.com', {
+                    const emailRes = await fetch('https://formsubmit.co/ajax/129f41df733c91a44346271b326bb65c', {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
                             'Accept': 'application/json'
                         },
                         body: JSON.stringify({
-                            Player_Name: name,
-                            Player_Email: email,
-                            Subject: subject,
-                            Bug_or_Message: message,
-                            Reference_ID: refId || 'DIRECT',
-                            _subject: '[ELECTRO KING] ' + subject + ' (from ' + name + ')',
-                            _template: 'table'
+                            name: name,
+                            email: email,
+                            _subject: '[ELECTRO KING] ' + subject,
+                            message: message,
+                            referenceId: refId || 'DIRECT'
                         })
                     });
 
