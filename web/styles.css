@@ -3633,3 +3633,29 @@ body.is-mobile .pc-only-widget {
 
 
 
+
+/* Smooth UI & Modal Animations */
+@keyframes smoothFadeSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.tab-screen.active {
+    animation: smoothFadeSlideIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modal-overlay.active .modal-box,
+.modal-overlay[style*="display: flex"] .modal-box,
+.modal-overlay[style*="display:flex"] .modal-box {
+    animation: smoothFadeSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bot-card, .primary-btn, .secondary-btn, .start-btn, .nav-tab {
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, box-shadow 0.18s ease;
+}
