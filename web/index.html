@@ -32,10 +32,13 @@
     <div class="game-container">
         <!-- APP HEADER -->
         <header class="game-header">
-            <div class="header-left">
-                <h1 class="logo-title">ELECTRO KING</h1>
-                <span class="logo-by">by Viaan Patel</span>
-                <span id="header-mode-subtitle" class="hidden"></span>
+            <div class="header-left" style="display:flex; align-items:center; gap:8px;">
+                <img src="assets/icon_192.png" alt="Logo" style="width:30px; height:30px; border-radius:8px; object-fit:cover;">
+                <div>
+                    <h1 class="logo-title">ELECTRO KING</h1>
+                    <span class="logo-by">by Viaan Patel</span>
+                    <span id="header-mode-subtitle" class="hidden"></span>
+                </div>
             </div>
             
             <div class="header-right">
@@ -47,6 +50,7 @@
                     <button type="button" class="header-btn pc-only-widget" id="shortcuts-info-btn" title="Keyboard Shortcuts (?)">⌨️<span class="header-btn-label"> Shortcuts</span></button>
                     <button type="button" class="header-btn pc-only-widget" id="fullscreen-btn" title="Toggle Fullscreen (F11)">⛶<span class="header-btn-label"> Fullscreen</span></button>
                 </div>
+                <button type="button" class="header-btn" id="header-settings-btn" title="Settings" onclick="if(typeof switchTab==='function')switchTab('settings');">⚙️</button>
             </div>
         </header>
 
@@ -295,7 +299,14 @@
                                 <span>1400 (Intermediate)</span>
                                 <span>2800 (Grandmaster)</span>
                             </div>
-                            <button type="button" class="secondary-btn" id="ai-random-elo-btn" style="width:100%; padding:9px; font-weight:700;">🎲 Random Opponent (100–2800 Elo)</button>
+                            <button type="button" class="secondary-btn" id="ai-random-elo-btn" style="width:100%; padding:9px; font-weight:700; margin-bottom:10px;">🎲 Random Opponent (100–2800 Elo)</button>
+                            <div style="font-size:0.72rem; color:var(--text-muted); font-weight:700; margin-bottom:6px;">⭐ Recommended</div>
+                            <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:6px;">
+                                <button type="button" class="secondary-btn ai-preset-btn" data-elo="600" style="padding:7px 4px; font-size:0.75rem;" onclick="if(document.getElementById('ai-elo-slider')){document.getElementById('ai-elo-slider').value='600';document.getElementById('ai-elo-slider').dispatchEvent(new Event('input'));}">⚡ Easy</button>
+                                <button type="button" class="secondary-btn ai-preset-btn" data-elo="1200" style="padding:7px 4px; font-size:0.75rem;" onclick="if(document.getElementById('ai-elo-slider')){document.getElementById('ai-elo-slider').value='1200';document.getElementById('ai-elo-slider').dispatchEvent(new Event('input'));}">🛡️ Medium</button>
+                                <button type="button" class="secondary-btn ai-preset-btn" data-elo="1700" style="padding:7px 4px; font-size:0.75rem;" onclick="if(document.getElementById('ai-elo-slider')){document.getElementById('ai-elo-slider').value='1700';document.getElementById('ai-elo-slider').dispatchEvent(new Event('input'));}">👑 Difficult</button>
+                                <button type="button" class="secondary-btn ai-preset-btn" data-elo="2200" style="padding:7px 4px; font-size:0.75rem;" onclick="if(document.getElementById('ai-elo-slider')){document.getElementById('ai-elo-slider').value='2200';document.getElementById('ai-elo-slider').dispatchEvent(new Event('input'));}">🌌 Hard</button>
+                            </div>
                         </div>
                     </div>
 
