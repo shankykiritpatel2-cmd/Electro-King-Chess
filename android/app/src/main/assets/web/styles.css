@@ -3693,3 +3693,13 @@ body.is-mobile .pc-only-widget {
     border-color: rgba(0, 243, 255, 0.22) !important;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
 }
+
+/* Inner Box Glow (replacing flat #0E1523) */
+.menu-stats-row,
+.menu-stat-item,
+.history-item,
+.history-empty-state {
+    background: linear-gradient(145deg, rgba(19, 27, 46, 0.9), rgba(28, 18, 62, 0.85)) !important;
+    border: 1px solid rgba(0, 243, 255, 0.25) !important;
+    box-shadow: 0 0 14px rgba(0, 243, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
