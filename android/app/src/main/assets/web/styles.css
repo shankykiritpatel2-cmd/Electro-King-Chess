@@ -3703,3 +3703,9 @@ body.is-mobile .pc-only-widget {
     border: 1px solid rgba(0, 243, 255, 0.25) !important;
     box-shadow: 0 0 14px rgba(0, 243, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
 }
+
+/* Vibrant Cosmic Background (restored from flat black) */
+body,
+.game-container {
+    background: radial-gradient(circle at 20% 15%, #162244 0%, #0b1022 45%, #060913 100%) !important;
+}
