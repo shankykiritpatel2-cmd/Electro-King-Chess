@@ -5499,7 +5499,29 @@ window.addEventListener('DOMContentLoaded', () => {
     checkDailyLoginStreak();
 
     // Book-Style Intro (First Launch) & What's New (Once Per Update)
-    const APP_RELEASE_VERSION = '2.0.3';
+    const APP_RELEASE_VERSION = '2.0.4';
+
+    // Optional Force-Update Check via Firestore (appConfig/settings.minVersion)
+    setTimeout(async () => {
+        try {
+            if (typeof isFirebaseReady !== 'undefined' && isFirebaseReady && typeof fbDb !== 'undefined' && fbDb) {
+                const cfg = await fbDb.collection('appConfig').doc('settings').get();
+                if (cfg.exists && cfg.data() && cfg.data().minVersion) {
+                    const minV = String(cfg.data().minVersion).split('.').map(Number);
+                    const curV = APP_RELEASE_VERSION.split('.').map(Number);
+                    const needsUpdate = (curV[0] < minV[0]) ||
+                        (curV[0] === minV[0] && curV[1] < minV[1]) ||
+                        (curV[0] === minV[0] && curV[1] === minV[1] && (curV[2] || 0) < (minV[2] || 0));
+                    if (needsUpdate) {
+                        const ov = document.createElement('div');
+                        ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(5,8,18,0.97);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;color:#fff;';
+                        ov.innerHTML = '<h2 style="color:#00f3ff;margin-bottom:10px;">⚡ Update Required</h2><p style="max-width:320px;color:#cbd5e1;margin-bottom:20px;">A newer version of Electro King Chess is available. Please update to continue playing.</p><a href="https://play.google.com/store/apps/details?id=com.electroking.chess" target="_blank" style="background:linear-gradient(135deg,#00f3ff,#8b5cf6);color:#080c14;font-weight:800;padding:12px 24px;border-radius:10px;text-decoration:none;">Update on Google Play</a>';
+                        document.body.appendChild(ov);
+                    }
+                }
+            }
+        } catch (e) {}
+    }, 2500);
     const introSeen = localStorage.getItem('electro_intro_seen');
     const lastSeenVer = localStorage.getItem('electro_last_seen_version');
     const introModal = document.getElementById('intro-book-modal');
