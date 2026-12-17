@@ -5499,7 +5499,7 @@ window.addEventListener('DOMContentLoaded', () => {
     checkDailyLoginStreak();
 
     // Book-Style Intro (First Launch) & What's New (Once Per Update)
-    const APP_RELEASE_VERSION = '1.2.13';
+    const APP_RELEASE_VERSION = '2.0.3';
     const introSeen = localStorage.getItem('electro_intro_seen');
     const lastSeenVer = localStorage.getItem('electro_last_seen_version');
     const introModal = document.getElementById('intro-book-modal');
