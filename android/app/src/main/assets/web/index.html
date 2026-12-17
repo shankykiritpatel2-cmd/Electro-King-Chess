@@ -77,7 +77,7 @@
                         </div>
 
                         <!-- QUICK STATS ROW -->
-                        <div class="menu-stats-row">
+                        <div class="menu-stats-row" style="grid-template-columns: repeat(3, 1fr);">
                             <div class="menu-stat-item">
                                 <span class="stat-num highlight" id="menu-stat-points">0</span>
                                 <span class="stat-lbl">Points</span>
@@ -223,29 +223,6 @@
                             <div class="mode-toggle-group">
                                 <button type="button" class="mode-btn active" id="home-flip-normal-btn" data-orientation="normal">⚪ Normal (White Bottom)</button>
                                 <button type="button" class="mode-btn" id="home-flip-flipped-btn" data-orientation="flipped">🔄 Flip Board (Black Bottom)</button>
-                            </div>
-                        </div>
-
-                        <!-- BOARD THEME SELECTION -->
-                        <div class="home-card-section">
-                            <label class="setup-label">🎨 Board Theme</label>
-                            <div class="theme-toggle-grid">
-                                <button type="button" class="theme-card-btn active" data-theme="cyber">
-                                    <span class="theme-swatch cyber"></span>
-                                    <span class="theme-name">⚡ Electro</span>
-                                </button>
-                                <button type="button" class="theme-card-btn" data-theme="obsidian">
-                                    <span class="theme-swatch obsidian"></span>
-                                    <span class="theme-name">🌌 Obsidian</span>
-                                </button>
-                                <button type="button" class="theme-card-btn" data-theme="gold">
-                                    <span class="theme-swatch gold"></span>
-                                    <span class="theme-name">👑 Gold</span>
-                                </button>
-                                <button type="button" class="theme-card-btn" data-theme="matrix">
-                                    <span class="theme-swatch matrix"></span>
-                                    <span class="theme-name">🌲 Matrix</span>
-                                </button>
                             </div>
                         </div>
 
@@ -456,7 +433,7 @@
                         <div class="puzzle-status-feedback" id="puzzle-feedback"></div>
 
                         <!-- OPTIONAL BONUS PUZZLE UNLOCK VIA REWARDED AD (AFTER 5 FREE DAILY PUZZLES) -->
-                        <div class="settings-card" id="puzzle-unlock-extra-card" style="margin-top: 12px; border: 1px solid var(--primary); background: #050505;">
+                        <div class="settings-card android-only-widget" id="puzzle-unlock-extra-card" style="margin-top: 12px; border: 1px solid var(--primary); background: #050505;">
                             <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
                                 <div style="flex:1; min-width:180px;">
                                     <div id="puzzle-unlock-extra-title" style="font-weight:800; color:var(--primary-light); font-size:0.86rem;">🎁 Bonus Puzzle #6 (After 5 Free Puzzles)</div>
