@@ -3684,3 +3684,12 @@ body.is-mobile .pc-only-widget {
     --text-main: #ffffff !important;
     --text-muted: #e2e8f0 !important;
 }
+
+/* Vibrant Card & Panel Surfaces */
+.settings-card,
+.menu-hero-card,
+.home-card-section {
+    background: linear-gradient(145deg, #131b2e 0%, #1a103c 100%) !important;
+    border-color: rgba(0, 243, 255, 0.22) !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
