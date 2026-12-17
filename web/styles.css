@@ -3708,5 +3708,12 @@ body.is-mobile .pc-only-widget {
 html,
 body,
 .game-container {
-    background: radial-gradient(circle at 20% 15%, #162244 0%, #0b1022 45%, #060913 100%) !important;
+    background: #000000 !important;
+}
+
+@media (min-width: 900px) {
+    .game-container {
+        max-width: 1280px !important;
+        width: 95vw !important;
+    }
 }
