@@ -2993,6 +2993,8 @@ function setupEventListeners() {
             if (sideSec) sideSec.classList.remove('hidden');
             if (diffSec) diffSec.classList.remove('hidden');
             if (startBtnRow) startBtnRow.classList.remove('hidden');
+            const orientSec = document.getElementById('home-orientation-section');
+            if (orientSec) orientSec.style.gridColumn = '';
         });
         modeLocalBtn.addEventListener('click', () => {
             modeLocalBtn.classList.add('active');
@@ -3005,6 +3007,8 @@ function setupEventListeners() {
             if (sideSec) sideSec.classList.add('hidden');
             if (diffSec) diffSec.classList.add('hidden');
             if (startBtnRow) startBtnRow.classList.remove('hidden');
+            const orientSec = document.getElementById('home-orientation-section');
+            if (orientSec) orientSec.style.gridColumn = '';
         });
         if (modeOnlineBtn) {
             modeOnlineBtn.addEventListener('click', () => {
@@ -3017,6 +3021,8 @@ function setupEventListeners() {
                 if (sideSec) sideSec.classList.add('hidden');
                 if (diffSec) diffSec.classList.add('hidden');
                 if (startBtnRow) startBtnRow.classList.add('hidden');
+                const orientSec = document.getElementById('home-orientation-section');
+                if (orientSec) orientSec.style.gridColumn = '2';
             });
         }
     }
