@@ -79,6 +79,12 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     
+    // App Config (Force-Update minVersion): public read, no client write
+    match /appConfig/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // Secure fallback: deny all other paths
     match /{document=**} {
       allow read, write: if false;
