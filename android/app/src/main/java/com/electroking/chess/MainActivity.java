@@ -107,7 +107,8 @@ public class MainActivity extends AppCompatActivity {
         bannerAdView.setAdSize(AdSize.BANNER);
         bannerAdView.setAdUnitId(ADMOB_BANNER_UNIT_ID);
         bannerAdView.setBackgroundColor(0xFF000000);
-        bannerAdView.setVisibility(View.GONE);
+        bannerAdView.setVisibility(View.VISIBLE);
+        bannerAdView.loadAd(new AdRequest.Builder().build());
         LinearLayout.LayoutParams adParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         adParams.gravity = Gravity.CENTER_HORIZONTAL;
