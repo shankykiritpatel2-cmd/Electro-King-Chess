@@ -5499,7 +5499,16 @@ window.addEventListener('DOMContentLoaded', () => {
     checkDailyLoginStreak();
 
     // Book-Style Intro (First Launch) & What's New (Once Per Update)
-    const APP_RELEASE_VERSION = '2.0.5';
+    const APP_RELEASE_VERSION = '2.0.6';
+
+    // Sync already-signed-in user to Firestore leaderboard on startup
+    setTimeout(() => {
+        try {
+            if (typeof isFirebaseReady !== 'undefined' && isFirebaseReady && typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser && typeof fbSaveProfile === 'function') {
+                fbSaveProfile(playerProfile);
+            }
+        } catch (e) {}
+    }, 2000);
 
     // Optional Force-Update Check via Firestore (appConfig/settings.minVersion)
     setTimeout(async () => {

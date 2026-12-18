@@ -189,6 +189,7 @@ async function fbRegisterWithEmail(email, password, displayName, userId, guestSn
             email: email.toLowerCase(),
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
+        await fbSyncLeaderboardEntry(user.uid, profileData);
     }
 
     fbLogEvent('sign_up', { method: 'email', userId: cleanUserId });
@@ -228,6 +229,7 @@ async function fbLoginWithEmail(email, password) {
             });
             await fbDb.collection('users').doc(user.uid).set(profileData, { merge: true });
         }
+        if (profileData) await fbSyncLeaderboardEntry(user.uid, profileData);
     }
 
     fbLogEvent('login', { method: 'email' });
@@ -312,7 +314,9 @@ async function syncGoogleUserToFirestore(user, guestSnapshot = null) {
     const userRef = fbDb.collection('users').doc(user.uid);
     const doc = await userRef.get();
     if (doc.exists) {
-        return doc.data();
+        const existingData = doc.data();
+        await fbSyncLeaderboardEntry(user.uid, existingData);
+        return existingData;
     }
     const baseUid = (user.email ? user.email.split('@')[0] : 'player').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 18) || 'player';
     let finalUid = baseUid;
@@ -339,6 +343,7 @@ async function syncGoogleUserToFirestore(user, guestSnapshot = null) {
         email: (user.email || '').toLowerCase(),
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
     });
+    await fbSyncLeaderboardEntry(user.uid, profileData);
     return profileData;
 }
 
@@ -413,6 +418,26 @@ async function fbSignOut() {
 // =========================================================
 // 2. CLOUD FIRESTORE DATA SYNCHRONIZATION
 // =========================================================
+
+async function fbSyncLeaderboardEntry(uid, profile) {
+    if (!isFirebaseReady || !fbDb || !uid || !profile) return false;
+    try {
+        await fbDb.collection('leaderboard').doc(uid).set({
+            uid: uid,
+            userId: profile.userId || '',
+            showName: profile.showName || profile.name || 'Player',
+            avatar: profile.avatar || '👑',
+            avatarUrl: profile.avatarUrl || '',
+            points: profile.points || 0,
+            wins: profile.wins || 0,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+        return true;
+    } catch (e) {
+        console.warn('Leaderboard sync warning:', e);
+        return false;
+    }
+}
 
 async function fbSaveProfile(profile) {
     if (!isFirebaseReady || !fbDb || !fbAuth || !fbAuth.currentUser) {
