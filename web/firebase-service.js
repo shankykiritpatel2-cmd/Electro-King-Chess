@@ -423,7 +423,7 @@ async function fbSaveProfile(profile) {
         const pts = profile.points || 0;
         const w = profile.wins || 0;
         const playSec = profile.playTimeSeconds || 0;
-        await fbDb.collection('users').doc(uid).set({
+        const userPayload = {
             showName: profile.name || 'Player',
             avatar: profile.avatar || '👑',
             avatarUrl: profile.avatarUrl || '',
@@ -437,10 +437,12 @@ async function fbSaveProfile(profile) {
             puzzles: profile.puzzles || 0,
             playTimeSeconds: playSec,
             botRecords: profile.botRecords || {},
-            preferences: profile.preferences || undefined,
-            consent: profile.consent || undefined,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        }, { merge: true });
+        };
+        if (profile.preferences !== undefined) userPayload.preferences = profile.preferences;
+        if (profile.consent !== undefined) userPayload.consent = profile.consent;
+
+        await fbDb.collection('users').doc(uid).set(userPayload, { merge: true });
         await fbDb.collection('leaderboard').doc(uid).set({
             uid: uid,
             userId: profile.userId || '',
@@ -451,7 +453,7 @@ async function fbSaveProfile(profile) {
             wins: w,
             playTimeSeconds: playSec,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        }, { merge: true }).catch(() => {});
+        }, { merge: true });
         return true;
     } catch (e) {
         console.warn('Cloud Firestore saveProfile error (saved locally):', e);

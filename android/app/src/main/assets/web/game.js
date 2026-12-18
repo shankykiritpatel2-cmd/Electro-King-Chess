@@ -5499,7 +5499,7 @@ window.addEventListener('DOMContentLoaded', () => {
     checkDailyLoginStreak();
 
     // Book-Style Intro (First Launch) & What's New (Once Per Update)
-    const APP_RELEASE_VERSION = '2.0.4';
+    const APP_RELEASE_VERSION = '2.0.5';
 
     // Optional Force-Update Check via Firestore (appConfig/settings.minVersion)
     setTimeout(async () => {
