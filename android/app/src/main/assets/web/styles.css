@@ -3717,3 +3717,119 @@ body,
         width: 95vw !important;
     }
 }
+
+/* Futuristic Chess Profile Header Redesign (v2.0.7) */
+.menu-hero-card {
+    background:
+        radial-gradient(circle at 88% 22%, rgba(0, 243, 255, 0.22) 0%, transparent 45%),
+        radial-gradient(circle at 65% 85%, rgba(168, 85, 247, 0.22) 0%, transparent 52%),
+        radial-gradient(circle at 12% 20%, rgba(59, 130, 246, 0.2) 0%, transparent 48%),
+        linear-gradient(135deg, #070b18 0%, #0f1733 52%, #1a0f36 100%) !important;
+    border: 1px solid rgba(0, 243, 255, 0.38) !important;
+    box-shadow:
+        0 12px 36px rgba(0, 0, 0, 0.65),
+        0 0 28px rgba(0, 243, 255, 0.14),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+    position: relative;
+    overflow: hidden;
+    padding: 20px 22px 18px !important;
+}
+
+.hero-chess-bg {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.18;
+    background-image:
+        linear-gradient(45deg, rgba(0, 243, 255, 0.18) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(168, 85, 247, 0.16) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(59, 130, 246, 0.16) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(0, 243, 255, 0.14) 75%);
+    background-size: 36px 36px;
+    background-position: 0 0, 0 18px, 18px -18px, -18px 0;
+    mask-image: linear-gradient(120deg, transparent 15%, rgba(0, 0, 0, 0.85) 85%);
+    -webkit-mask-image: linear-gradient(120deg, transparent 15%, rgba(0, 0, 0, 0.85) 85%);
+}
+
+.hero-knight-art {
+    position: absolute;
+    right: 8px;
+    top: 4px;
+    width: 145px;
+    height: 145px;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0.55;
+    filter: drop-shadow(0 0 14px rgba(0, 243, 255, 0.55)) drop-shadow(0 0 26px rgba(168, 85, 247, 0.4));
+}
+
+.menu-hero-top,
+.menu-hero-card .menu-stats-row {
+    position: relative;
+    z-index: 2;
+}
+
+/* Remove inner rectangular box around Points, Streak, Win Rate */
+.menu-hero-card .menu-stats-row {
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    border-top: 1px solid rgba(0, 243, 255, 0.18) !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 14px 4px 2px !important;
+    margin-top: 16px !important;
+}
+
+.menu-hero-card .menu-stat-item {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 4px 8px !important;
+    position: relative;
+    text-align: center;
+}
+
+.menu-hero-card .menu-stat-item:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: 18%;
+    bottom: 18%;
+    width: 1px;
+    background: linear-gradient(to bottom, transparent, rgba(0, 243, 255, 0.35), rgba(168, 85, 247, 0.35), transparent);
+}
+
+.menu-hero-card .menu-stat-item .stat-num {
+    font-size: 1.22rem;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+}
+
+.menu-hero-card .menu-stat-item .stat-lbl {
+    font-size: 0.68rem;
+    letter-spacing: 0.8px;
+    margin-top: 2px;
+    display: block;
+    opacity: 0.85;
+}
+
+@media (max-width: 480px) {
+    .menu-hero-card {
+        padding: 16px 14px 14px !important;
+    }
+    .hero-knight-art {
+        width: 108px;
+        height: 108px;
+        right: -4px;
+        top: 6px;
+        opacity: 0.38;
+    }
+    .menu-hero-card .menu-stat-item .stat-num {
+        font-size: 1.08rem;
+    }
+}

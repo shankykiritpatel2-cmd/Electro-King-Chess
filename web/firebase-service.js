@@ -22,6 +22,8 @@ let fbAuth = null;
 let fbDb = null;
 let fbAnalytics = null;
 let isFirebaseReady = false;
+let fbAuthStateCallback = null;
+let fbAuthUnsubscribe = null;
 
 /**
  * Maps Firebase technical error codes to clear, user-friendly diagnostics
@@ -91,6 +93,13 @@ function initFirebaseService() {
             }
 
             isFirebaseReady = true;
+            if (fbAuth && !fbAuthUnsubscribe) {
+                fbAuthUnsubscribe = fbAuth.onAuthStateChanged((user) => {
+                    if (typeof fbAuthStateCallback === 'function') {
+                        fbAuthStateCallback(user);
+                    }
+                });
+            }
             console.log('⚡ Electro King Firebase Service initialized (Project: ' + FIREBASE_CONFIG.projectId + ')');
         } else {
             console.warn('⚠️ Firebase SDK scripts not loaded yet.');
@@ -419,17 +428,55 @@ async function fbSignOut() {
 // 2. CLOUD FIRESTORE DATA SYNCHRONIZATION
 // =========================================================
 
+function fbAttachAuthListener(callback) {
+    fbAuthStateCallback = callback;
+    if (isFirebaseReady && fbAuth) {
+        if (!fbAuthUnsubscribe) {
+            fbAuthUnsubscribe = fbAuth.onAuthStateChanged((user) => {
+                if (typeof fbAuthStateCallback === 'function') {
+                    fbAuthStateCallback(user);
+                }
+            });
+        } else if (fbAuth.currentUser && typeof callback === 'function') {
+            callback(fbAuth.currentUser);
+        }
+    }
+}
+
+async function fbLoadProfileFromCloud(uid) {
+    if (!isFirebaseReady || !fbDb || !uid) return null;
+    try {
+        let doc;
+        try {
+            doc = await fbDb.collection('users').doc(uid).get({ source: 'server' });
+        } catch (netErr) {
+            doc = await fbDb.collection('users').doc(uid).get();
+        }
+        return doc && doc.exists ? doc.data() : null;
+    } catch (e) {
+        console.warn('Cloud profile load error:', e);
+        return null;
+    }
+}
+
 async function fbSyncLeaderboardEntry(uid, profile) {
     if (!isFirebaseReady || !fbDb || !uid || !profile) return false;
+    const rawName = String(profile.showName || profile.name || '').trim();
+    const rawUserId = String(profile.userId || '').trim();
+    if (!rawUserId && (!rawName || rawName === 'Guest Player')) {
+        return false;
+    }
+    const safeName = (rawName && rawName !== 'Guest Player') ? rawName : rawUserId;
+    if (!safeName) return false;
     try {
         await fbDb.collection('leaderboard').doc(uid).set({
             uid: uid,
-            userId: profile.userId || '',
-            showName: profile.showName || profile.name || 'Player',
+            userId: rawUserId,
+            showName: safeName,
             avatar: profile.avatar || '👑',
             avatarUrl: profile.avatarUrl || '',
-            points: profile.points || 0,
-            wins: profile.wins || 0,
+            points: Number(profile.points) || 0,
+            wins: Number(profile.wins) || 0,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
         return true;
@@ -440,26 +487,33 @@ async function fbSyncLeaderboardEntry(uid, profile) {
 }
 
 async function fbSaveProfile(profile) {
-    if (!isFirebaseReady || !fbDb || !fbAuth || !fbAuth.currentUser) {
+    if (!isFirebaseReady || !fbDb || !fbAuth || !fbAuth.currentUser || !profile) {
+        return false;
+    }
+    const rawName = String(profile.name || profile.showName || '').trim();
+    if (!profile.userId && (!rawName || rawName === 'Guest Player')) {
         return false;
     }
     try {
         const uid = fbAuth.currentUser.uid;
-        const pts = profile.points || 0;
-        const w = profile.wins || 0;
-        const playSec = profile.playTimeSeconds || 0;
+        const pts = Number(profile.points) || 0;
+        const w = Number(profile.wins) || 0;
+        const playSec = Number(profile.playTimeSeconds) || 0;
+        const safeName = (rawName && rawName !== 'Guest Player') ? rawName : (profile.userId || 'Player');
         const userPayload = {
-            showName: profile.name || 'Player',
+            uid: uid,
+            userId: profile.userId || '',
+            showName: safeName,
             avatar: profile.avatar || '👑',
             avatarUrl: profile.avatarUrl || '',
             points: pts,
-            matches: profile.matches || 0,
+            matches: Number(profile.matches) || 0,
             wins: w,
-            losses: profile.losses || 0,
-            draws: profile.draws || 0,
-            currentStreak: profile.currentStreak || 0,
-            bestStreak: profile.bestStreak || 0,
-            puzzles: profile.puzzles || 0,
+            losses: Number(profile.losses) || 0,
+            draws: Number(profile.draws) || 0,
+            currentStreak: Number(profile.currentStreak) || 0,
+            bestStreak: Number(profile.bestStreak) || 0,
+            puzzles: Number(profile.puzzles) || 0,
             playTimeSeconds: playSec,
             botRecords: profile.botRecords || {},
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -467,16 +521,17 @@ async function fbSaveProfile(profile) {
         if (profile.preferences !== undefined) userPayload.preferences = profile.preferences;
         if (profile.consent !== undefined) userPayload.consent = profile.consent;
 
-        await fbDb.collection('users').doc(uid).set(userPayload, { merge: true });
+        await fbDb.collection('users').doc(uid).set(userPayload, { merge: true }).catch((e) => {
+            console.warn('users/{uid} save warning:', e);
+        });
         await fbDb.collection('leaderboard').doc(uid).set({
             uid: uid,
             userId: profile.userId || '',
-            showName: profile.name || 'Player',
+            showName: safeName,
             avatar: profile.avatar || '👑',
             avatarUrl: profile.avatarUrl || '',
             points: pts,
             wins: w,
-            playTimeSeconds: playSec,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
         return true;
@@ -548,27 +603,42 @@ async function fbLeaveOnlineRoom(code, leaverSide) {
 }
 
 async function fbLoadLeaderboard(sortBy = 'points', maxResults = 50) {
-    if (!isFirebaseReady || !fbDb) return [];
-    const field = (sortBy === 'wins' || sortBy === 'playTimeSeconds') ? sortBy : 'points';
+    if (typeof window !== 'undefined') window._fbLeaderboardError = null;
+    if (!isFirebaseReady || !fbDb) {
+        if (typeof window !== 'undefined') window._fbLeaderboardError = 'Firebase is offline or still initializing.';
+        return [];
+    }
+    const field = (sortBy === 'wins') ? 'wins' : 'points';
     try {
-        const snap = await fbDb.collection('leaderboard').orderBy(field, 'desc').limit(maxResults).get();
+        let snap;
+        try {
+            snap = await fbDb.collection('leaderboard').orderBy(field, 'desc').limit(maxResults).get({ source: 'server' });
+        } catch (serverErr) {
+            snap = await fbDb.collection('leaderboard').orderBy(field, 'desc').limit(maxResults).get();
+        }
         const rows = [];
+        const seenUids = new Set();
         snap.forEach(doc => {
             const d = doc.data() || {};
+            const uid = d.uid || doc.id || '';
+            if (!uid || seenUids.has(uid)) return;
+            const cleanName = String(d.showName || d.userId || '').trim();
+            if (!cleanName || cleanName === 'Guest Player') return;
+            seenUids.add(uid);
             rows.push({
-                id: (d.userId || doc.id || '').toLowerCase(),
-                uid: doc.id,
-                name: d.showName || d.userId || 'Player',
+                id: (d.userId || uid).toLowerCase(),
+                uid: uid,
+                name: cleanName,
                 avatar: d.avatar || '👑',
                 avatarUrl: d.avatarUrl || '',
-                points: d.points || 0,
-                wins: d.wins || 0,
-                playTimeSeconds: d.playTimeSeconds || 0
+                points: Number(d.points) || 0,
+                wins: Number(d.wins) || 0
             });
         });
         return rows;
     } catch (e) {
-        console.warn('Leaderboard fetch fallback to local:', e);
+        console.warn('Leaderboard fetch error:', e);
+        if (typeof window !== 'undefined') window._fbLeaderboardError = e.message || 'Unable to load global leaderboard.';
         return [];
     }
 }

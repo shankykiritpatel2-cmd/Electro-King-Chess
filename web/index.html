@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=45">
+    <link rel="stylesheet" href="styles.css?v=52">
     <!-- PWA Manifest link -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
@@ -61,8 +61,26 @@
             <section class="tab-screen active" id="screen-home">
                 <div class="scrollable-screen-content menu-screen-container">
                     
-                    <!-- HERO PLAYER OVERVIEW CARD -->
+                    <!-- HERO PLAYER OVERVIEW CARD (FUTURISTIC CHESS PROFILE HEADER) -->
                     <div class="menu-hero-card">
+                        <div class="hero-chess-bg" aria-hidden="true"></div>
+                        <svg class="hero-knight-art" viewBox="0 0 120 140" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                            <defs>
+                                <linearGradient id="knightGlowGrad" x1="18" y1="12" x2="105" y2="128" gradientUnits="userSpaceOnUse">
+                                    <stop offset="0%" stop-color="#00f3ff"/>
+                                    <stop offset="50%" stop-color="#3b82f6"/>
+                                    <stop offset="100%" stop-color="#a855f7"/>
+                                </linearGradient>
+                                <linearGradient id="knightFillGrad" x1="25" y1="20" x2="98" y2="132" gradientUnits="userSpaceOnUse">
+                                    <stop offset="0%" stop-color="#00f3ff" stop-opacity="0.22"/>
+                                    <stop offset="55%" stop-color="#2563eb" stop-opacity="0.16"/>
+                                    <stop offset="100%" stop-color="#9333ea" stop-opacity="0.26"/>
+                                </linearGradient>
+                            </defs>
+                            <path d="M26 124H98V132H26V124ZM32 114H92L88 122H36L32 114ZM40 112C41 92 49 77 61 66C52 67 42 71 33 77L23 68C25 56 33 44 43 35L41 21L54 27C60 22 68 18 75 16L74 26C86 30 96 42 98 58C101 79 92 98 85 112H40Z" fill="url(#knightFillGrad)" stroke="url(#knightGlowGrad)" stroke-width="2.5" stroke-linejoin="round"/>
+                            <circle cx="55" cy="43" r="3" fill="#00f3ff"/>
+                            <path d="M68 42C77 48 82 60 79 75M64 56C70 62 72 72 68 85" stroke="#00f3ff" stroke-opacity="0.45" stroke-width="1.6" stroke-linecap="round"/>
+                        </svg>
                         <div class="menu-hero-top">
                             <div class="menu-avatar-wrap" id="menu-avatar-ring">
                                 <span id="menu-player-avatar">👑</span>
@@ -76,8 +94,8 @@
                             </div>
                         </div>
 
-                        <!-- QUICK STATS ROW -->
-                        <div class="menu-stats-row" style="grid-template-columns: repeat(3, 1fr);">
+                        <!-- QUICK STATS ROW (NO INNER BOX) -->
+                        <div class="menu-stats-row">
                             <div class="menu-stat-item">
                                 <span class="stat-num highlight" id="menu-stat-points">0</span>
                                 <span class="stat-lbl">Points</span>
@@ -1409,13 +1427,13 @@
     <!-- WHAT'S NEW AFTER UPDATE MODAL (SHOWN ONCE PER VERSION) -->
     <div class="modal-overlay hidden" id="whats-new-modal" style="z-index: 9997;">
         <div class="modal-card" style="max-width:420px;">
-            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.6 ⚡</h2>
+            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.7 ⚡</h2>
             <p class="modal-sub" style="text-align:center;">Latest improvements &amp; fixes</p>
             <ul style="font-size:0.84rem; color:#e2e8f0; line-height:1.6; padding-left:18px; margin:10px 0 16px;">
-                <li><b>Stockfish Engine:</b> Official Stockfish AI &amp; Infinite Stockfish Tactics puzzles.</li>
-                <li><b>Online Friend Match:</b> Play live with a 6-digit Room Code, bottom Copy box, and opponent profile sync.</li>
-                <li><b>Global Leaderboard:</b> Compete by Points, Wins &amp; Hours Played.</li>
-                <li><b>Book-Style Intro:</b> Swipeable left/right pages for new players.</li>
+                <li><b>Global Leaderboard Fix:</b> Full cross-device sync across Web &amp; Android with live rankings.</li>
+                <li><b>Futuristic Profile Header:</b> Glowing neon chess knight backdrop &amp; open borderless stats.</li>
+                <li><b>Stockfish AI Slider:</b> 100–2800 Elo slider, Random Opponent &amp; Recommended presets.</li>
+                <li><b>Safe Cloud Sessions:</b> Automatic session restoration &amp; Guest-mode cloud protection.</li>
             </ul>
             <button type="button" class="start-btn" id="whats-new-close-btn" style="width:100%;">AWESOME! ⚡</button>
         </div>
@@ -1429,9 +1447,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
-    <script src="firebase-service.js?v=45"></script>
+    <script src="firebase-service.js?v=52"></script>
 
-    <script src="game.js?v=45"></script>
+    <script src="game.js?v=52"></script>
     <script>
         // Service Worker registration for PWA
         if ('serviceWorker' in navigator) {
