@@ -1451,13 +1451,20 @@
 
     <script src="game.js?v=52"></script>
     <script>
-        // Service Worker registration for PWA
+        // Service Worker registration for PWA (skip & clean up on localhost dev servers)
         if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js')
-                    .then(reg => console.log('Service Worker registered successfully!', reg.scope))
-                    .catch(err => console.log('Service Worker registration failed: ', err));
-            });
+            var isLocalHost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+            if (isLocalHost) {
+                navigator.serviceWorker.getRegistrations().then(regs => {
+                    regs.forEach(r => r.unregister());
+                }).catch(() => {});
+            } else {
+                window.addEventListener('load', () => {
+                    navigator.serviceWorker.register('sw.js')
+                        .then(reg => console.log('Service Worker registered successfully!', reg.scope))
+                        .catch(err => console.log('Service Worker registration failed: ', err));
+                });
+            }
         }
     </script>
 </body>

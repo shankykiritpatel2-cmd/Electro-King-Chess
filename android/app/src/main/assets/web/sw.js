@@ -1,4 +1,4 @@
-const CACHE_NAME = 'electro-king-v207';
+const CACHE_NAME = 'electro-king-v208';
 const ASSETS = [
   './',
   './index.html',
@@ -44,11 +44,14 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Fetch Event - Network First with Cache Fallback for instant updates
+// Fetch Event - Network First with safe Cache Fallback (never return undefined)
 self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin)) {
+    return;
+  }
   e.respondWith(
     fetch(e.request).then((response) => {
-      if (response && response.status === 200 && e.request.method === 'GET') {
+      if (response && response.status === 200) {
         const responseClone = response.clone();
         caches.open(CACHE_NAME).then((cache) => {
           cache.put(e.request, responseClone);
@@ -56,7 +59,9 @@ self.addEventListener('fetch', (e) => {
       }
       return response;
     }).catch(() => {
-      return caches.match(e.request);
+      return caches.match(e.request, { ignoreSearch: true }).then((cached) => {
+        return cached || new Response('', { status: 503, statusText: 'Offline' });
+      });
     })
   );
 });
