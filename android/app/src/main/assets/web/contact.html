@@ -3,369 +3,275 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Contact Us - ELECTRO KING</title>
+    <title>Contact Us — ELECTRO KING</title>
     <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
+    <link rel="apple-touch-icon" href="assets/icon_192.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg-dark: #0a0e17;
-            --card-bg: rgba(13, 21, 39, 0.9);
-            --cyan: #00f3ff;
-            --blue-glow: rgba(0, 243, 255, 0.35);
-            --gold: #ffd700;
-            --text-main: #f0f6fc;
-            --text-muted: #8b9bb4;
-            --border: rgba(0, 243, 255, 0.25);
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body {
-            background-color: var(--bg-dark);
-            background-image: 
-                radial-gradient(ellipse at 50% 0%, rgba(0, 243, 255, 0.15) 0%, transparent 60%),
-                radial-gradient(ellipse at 80% 100%, rgba(255, 215, 0, 0.08) 0%, transparent 50%);
-            color: var(--text-main);
-            font-family: 'Rajdhani', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            font-size: 16px;
-            line-height: 1.6;
-            min-height: 100vh;
-            padding: 24px 16px 40px;
-        }
-        .nav-bar {
-            max-width: 860px;
-            margin: 0 auto 20px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 12px 20px;
-            background: rgba(10, 14, 23, 0.85);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            backdrop-filter: blur(10px);
-        }
-        .nav-brand {
-            font-family: 'Orbitron', monospace;
-            font-size: 20px;
-            font-weight: 900;
-            color: var(--cyan);
-            text-decoration: none;
-            text-shadow: 0 0 10px var(--blue-glow);
-        }
-        .nav-links {
-            display: flex;
-            gap: 16px;
-            flex-wrap: wrap;
-        }
-        .nav-links a {
-            color: var(--text-muted);
-            text-decoration: none;
-            font-size: 14px;
-            font-weight: 600;
-            transition: color 0.2s;
-        }
-        .nav-links a:hover, .nav-links a.active {
-            color: var(--cyan);
-        }
-        .container {
-            max-width: 860px;
-            margin: 0 auto;
-            background: var(--card-bg);
-            border: 1px solid var(--border);
-            border-radius: 16px;
-            padding: 40px;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6), 0 0 20px var(--blue-glow);
-            backdrop-filter: blur(12px);
-        }
-        .header {
-            text-align: center;
-            border-bottom: 1px solid var(--border);
-            padding-bottom: 24px;
-            margin-bottom: 32px;
-        }
-        .logo-title {
-            font-family: 'Orbitron', monospace;
-            font-size: 28px;
-            font-weight: 900;
-            letter-spacing: 2px;
-            color: var(--cyan);
-            text-shadow: 0 0 12px var(--blue-glow);
-            margin-bottom: 8px;
-        }
-        .tagline {
-            color: var(--gold);
-            font-size: 15px;
-            font-weight: 700;
-            letter-spacing: 1px;
-            margin-bottom: 12px;
-        }
-        .badge {
-            display: inline-block;
-            background: rgba(0, 243, 255, 0.12);
-            color: var(--cyan);
-            border: 1px solid var(--cyan);
-            padding: 4px 14px;
-            border-radius: 20px;
-            font-size: 13px;
-            letter-spacing: 1px;
-            font-weight: 700;
-            text-transform: uppercase;
-        }
-        h2 {
-            font-family: 'Orbitron', monospace;
-            font-size: 18px;
-            color: var(--cyan);
-            margin: 28px 0 12px 0;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            border-bottom: 1px solid rgba(0, 243, 255, 0.15);
-            padding-bottom: 6px;
-        }
-        p, li {
-            color: var(--text-muted);
-            margin-bottom: 14px;
-        }
-        strong {
-            color: var(--text-main);
-        }
-        ul {
-            margin-left: 24px;
-            margin-bottom: 16px;
-        }
-        .contact-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: 16px;
-            margin: 20px 0;
-        }
-        .contact-box {
-            background: rgba(0, 243, 255, 0.05);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 20px;
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-        .contact-box:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 20px rgba(0, 243, 255, 0.2);
-        }
-        .contact-box h3 {
-            font-family: 'Orbitron', monospace;
-            font-size: 15px;
-            color: var(--cyan);
-            margin-bottom: 8px;
-        }
-        .contact-box p {
-            margin-bottom: 6px;
-            font-size: 14px;
-        }
-        .official-details-card {
-            background: rgba(0, 243, 255, 0.08);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 24px;
-            margin-top: 24px;
-        }
-        .btn-play {
-            display: inline-block;
-            background: linear-gradient(135deg, #00f3ff, #0088ff);
-            color: #0b071e;
-            font-family: 'Orbitron', monospace;
-            font-weight: 800;
-            font-size: 14px;
-            padding: 10px 24px;
-            border-radius: 8px;
-            text-decoration: none;
-            margin-top: 20px;
-            box-shadow: 0 0 15px rgba(0, 243, 255, 0.4);
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-        .btn-play:hover {
-            transform: scale(1.03);
-            box-shadow: 0 0 22px rgba(0, 243, 255, 0.7);
-        }
-        .footer {
-            margin-top: 40px;
-            padding-top: 24px;
-            border-top: 1px solid var(--border);
-            text-align: center;
-            font-size: 13px;
-            color: var(--text-muted);
-        }
-        .footer-links {
-            margin-top: 8px;
-            display: flex;
-            justify-content: center;
-            gap: 16px;
-            flex-wrap: wrap;
-        }
-        .footer-links a {
-            color: var(--cyan);
-            text-decoration: none;
-        }
-        .footer-links a:hover {
-            text-decoration: underline;
-        }
-        a { color: var(--cyan); text-decoration: none; }
-        a:hover { text-decoration: underline; }
-    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="info-pages.css?v=52">
 </head>
 <body>
-    <nav class="nav-bar">
-        <a href="index.html" class="nav-brand">ELECTRO KING ⚡</a>
-        <div class="nav-links">
-            <a href="index.html">Play Game</a>
-            <a href="about.html">About Us</a>
-            <a href="terms.html">Terms</a>
-            <a href="privacy.html">Privacy Policy</a>
-            <a href="contact.html" class="active">Contact</a>
-        </div>
-    </nav>
+    <div class="page-shell">
+        <header class="site-header">
+            <a href="index.html" class="brand-link">
+                <img src="assets/icon_192.png" alt="Electro King Logo" class="brand-logo">
+                <span class="brand-text-col">
+                    <span class="brand-title">ELECTRO KING</span>
+                    <span class="brand-sub">by Viaan Patel</span>
+                </span>
+            </a>
+            <nav class="nav-links" aria-label="Site Navigation">
+                <a href="index.html" class="nav-pill play-cta">⚔️ Play Game</a>
+                <a href="about.html" class="nav-pill">About Us</a>
+                <a href="terms.html" class="nav-pill">Terms</a>
+                <a href="privacy.html" class="nav-pill">Privacy</a>
+                <a href="contact.html" class="nav-pill active">Contact</a>
+            </nav>
+        </header>
 
-    <div class="container">
-        <div class="header">
-            <div class="logo-title">ELECTRO KING ⚡</div>
-            <div class="tagline">Think Smart. Play Strong. Rule the Board.</div>
-            <div class="badge">Contact Us</div>
-        </div>
+        <section class="hero-banner">
+            <div class="hero-chess-pattern" aria-hidden="true"></div>
+            <div class="hero-inner">
+                <img src="assets/icon_192.png" alt="Electro King Official Icon" class="hero-badge-logo">
+                <div class="hero-copy">
+                    <span class="page-pill-badge">Support &amp; Feedback</span>
+                    <h1 class="hero-heading">Contact Electro King</h1>
+                    <p class="hero-tagline">Need help, spotted a chess bug, or want to suggest a feature? Send us a direct note below.</p>
+                </div>
+            </div>
+        </section>
 
-        <p><strong>Contact ELECTRO KING</strong></p>
-        <p>Have a question, encountered a problem, or want to share feedback? We would be happy to hear from you!</p>
-        <p>Whether you need technical support, want to report a bug, or have a suggestion for improving ELECTRO KING, please reach out using the form or details below.</p>
+        <main class="content-card">
+            <div class="section-block">
+                <h2 class="section-title">✉️ Send Us a Message</h2>
+                <p>Messages submitted here are stored safely in our support queue and routed to <a href="mailto:noctwebsitestudio@gmail.com">noctwebsitestudio@gmail.com</a>.</p>
+                <div class="accent-box">
+                    <form id="contact-support-form" class="contact-form" novalidate>
+                        <!-- Anti-spam honeypot field (must remain hidden & unchecked by humans) -->
+                        <input type="checkbox" name="botcheck" id="contact-botcheck" tabindex="-1" autocomplete="off" style="position:absolute; left:-9999px; width:1px; height:1px; opacity:0;" aria-hidden="true">
 
-        <h2>✉️ Send Us a Message</h2>
-        <div class="official-details-card" style="margin-top: 12px; margin-bottom: 24px;">
-            <form id="contact-support-form" style="display:flex; flex-direction:column; gap:14px;">
-                <div>
-                    <label for="contact-name" style="display:block; font-size:14px; font-weight:700; color:var(--cyan); margin-bottom:4px;">Full Name *</label>
-                    <input type="text" id="contact-name" required minlength="2" maxlength="80" placeholder="Enter your full name" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:#080c14; color:#fff; font-family:inherit; font-size:15px;">
-                </div>
-                <div>
-                    <label for="contact-email" style="display:block; font-size:14px; font-weight:700; color:var(--cyan); margin-bottom:4px;">Email Address *</label>
-                    <input type="email" id="contact-email" required placeholder="e.g. name@gmail.com" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:#080c14; color:#fff; font-family:inherit; font-size:15px;">
-                </div>
-                <div>
-                    <label for="contact-subject" style="display:block; font-size:14px; font-weight:700; color:var(--cyan); margin-bottom:4px;">Subject *</label>
-                    <input type="text" id="contact-subject" required minlength="2" maxlength="120" placeholder="e.g. Technical Support / Bug Report / Feedback" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:#080c14; color:#fff; font-family:inherit; font-size:15px;">
-                </div>
-                <div>
-                    <label for="contact-message" style="display:block; font-size:14px; font-weight:700; color:var(--cyan); margin-bottom:4px;">Message *</label>
-                    <textarea id="contact-message" required minlength="5" maxlength="2000" rows="5" placeholder="Describe your question, bug report, or feedback..." style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:#080c14; color:#fff; font-family:inherit; font-size:15px; resize:vertical;"></textarea>
-                </div>
-                <div id="contact-form-status" style="display:none; padding:10px 14px; border-radius:8px; font-size:14px; font-weight:600;"></div>
-                <button type="submit" id="contact-submit-btn" class="btn-play" style="border:none; cursor:pointer; margin-top:4px; align-self:flex-start;">
-                    SUBMIT MESSAGE ⚡
-                </button>
-            </form>
-        </div>
+                        <div class="form-row-grid">
+                            <div class="field-group">
+                                <label for="contact-name" class="field-label">Full Name *</label>
+                                <input type="text" id="contact-name" name="name" class="field-input" required minlength="2" maxlength="80" placeholder="Enter your full name" autocomplete="name">
+                                <span id="err-name" class="field-error" role="alert"></span>
+                            </div>
+                            <div class="field-group">
+                                <label for="contact-email" class="field-label">Email Address *</label>
+                                <input type="email" id="contact-email" name="email" class="field-input" required maxlength="120" placeholder="e.g. name@gmail.com" autocomplete="email">
+                                <span id="err-email" class="field-error" role="alert"></span>
+                            </div>
+                        </div>
 
-        <div class="contact-grid">
-            <div class="contact-box">
-                <h3>📧 General Enquiries</h3>
-                <p>For general questions about ELECTRO KING, updates, or partnership enquiries:</p>
-                <p><a href="mailto:noctwebsitestudio@gmail.com">noctwebsitestudio@gmail.com</a></p>
+                        <div class="field-group">
+                            <label for="contact-subject" class="field-label">Subject *</label>
+                            <input type="text" id="contact-subject" name="subject" class="field-input" required minlength="2" maxlength="120" placeholder="e.g. Bug Report / Account Help / Feature Idea">
+                            <span id="err-subject" class="field-error" role="alert"></span>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="contact-message" class="field-label">Message *</label>
+                            <textarea id="contact-message" name="message" class="field-textarea" required minlength="5" maxlength="2000" rows="5" placeholder="Describe your question, chess position issue, or suggestion..."></textarea>
+                            <div class="form-meta-bar">
+                                <span id="err-message" class="field-error" role="alert"></span>
+                                <span id="message-char-count">0 / 2000</span>
+                            </div>
+                        </div>
+
+                        <div id="contact-form-status" class="status-banner" role="status" aria-live="polite"></div>
+
+                        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+                            <button type="submit" id="contact-submit-btn" class="btn-cyber">
+                                SUBMIT MESSAGE ⚡
+                            </button>
+                            <span style="font-size:0.8rem; color:var(--gold);">* Never send passwords or sensitive personal secrets.</span>
+                        </div>
+                    </form>
+                </div>
             </div>
 
-            <div class="contact-box">
-                <h3>🛠️ Technical Support</h3>
-                <p>Experiencing an issue while playing chess or solving puzzles? Please include:</p>
-                <p>&bull; A brief description of the issue.<br>&bull; Your device and browser.<br>&bull; Steps to reproduce the problem.</p>
-                <p style="font-size: 12px; color: var(--gold); margin-top: 6px;">*Please do not send passwords or sensitive payment info.</p>
+            <div class="section-block">
+                <h2 class="section-title">📡 Direct Support Channels</h2>
+                <div class="card-grid">
+                    <div class="mini-card">
+                        <h3>📧 General Enquiries</h3>
+                        <p>Questions about updates, partnerships, or releases: <a href="mailto:noctwebsitestudio@gmail.com">noctwebsitestudio@gmail.com</a></p>
+                    </div>
+                    <div class="mini-card">
+                        <h3>🐛 Bug &amp; Chess Rule Reports</h3>
+                        <p>Include your device/browser and the steps or move sequence so we can reproduce and fix the issue rapidly.</p>
+                    </div>
+                    <div class="mini-card">
+                        <h3>⚖️ Privacy &amp; Account Requests</h3>
+                        <p>For account deletion or data enquiries, contact <a href="mailto:noctwebsitestudio@gmail.com">noctwebsitestudio@gmail.com</a> from your registered email.</p>
+                    </div>
+                </div>
             </div>
 
-            <div class="contact-box">
-                <h3>🐛 Bug Reports & Suggestions</h3>
-                <p>Found a chess rule bug or have an idea for a new feature? Email us with the subject:</p>
-                <p><strong>ELECTRO KING — Bug Report / Feature Suggestion</strong></p>
-                <p><a href="mailto:noctwebsitestudio@gmail.com">noctwebsitestudio@gmail.com</a></p>
+            <div class="section-block">
+                <h2 class="section-title">🏢 Official Publisher Details</h2>
+                <div class="accent-box">
+                    <p style="margin-bottom:6px;"><strong>Project:</strong> ELECTRO KING</p>
+                    <p style="margin-bottom:6px;"><strong>Creator:</strong> Viaan Patel</p>
+                    <p style="margin-bottom:6px;"><strong>Publisher:</strong> Shanky Patel</p>
+                    <p style="margin-bottom:6px;"><strong>Support Email:</strong> <a href="mailto:noctwebsitestudio@gmail.com">noctwebsitestudio@gmail.com</a></p>
+                    <p style="margin-bottom:6px;"><strong>Phone:</strong> +91 98239 55519</p>
+                    <p style="margin-bottom:0;"><strong>Official Website:</strong> <a href="https://shankykiritpatel2-cmd.github.io/Electro-King-Chess/">https://shankykiritpatel2-cmd.github.io/Electro-King-Chess/</a></p>
+                </div>
             </div>
 
-            <div class="contact-box">
-                <h3>⚖️ Privacy & Legal Enquiries</h3>
-                <p>For questions regarding personal data, account deletion, or our Terms and Conditions:</p>
-                <p><a href="mailto:noctwebsitestudio@gmail.com">noctwebsitestudio@gmail.com</a></p>
+            <div class="cta-row">
+                <a href="index.html" class="btn-cyber">⚡ BACK TO CHESS ARENA</a>
             </div>
-        </div>
+        </main>
 
-        <h2>Official Contact Details</h2>
-        <div class="official-details-card">
-            <p><strong>Project:</strong> ELECTRO KING</p>
-            <p><strong>Creator:</strong> Viaan Patel</p>
-            <p><strong>Publisher:</strong> Shanky Patel</p>
-            <p><strong>Email Address:</strong> <a href="mailto:noctwebsitestudio@gmail.com">noctwebsitestudio@gmail.com</a></p>
-            <p><strong>Phone Number:</strong> +91 98239 55519</p>
-            <p><strong>Official Website:</strong> <a href="https://shankykiritpatel2-cmd.github.io/Electro-King-Chess/">https://shankykiritpatel2-cmd.github.io/Electro-King-Chess/</a></p>
-        </div>
-
-        <h2 style="margin-top: 24px;">Important Note</h2>
-        <p>Please allow reasonable time for our team to review and respond to your enquiry. Thank you for supporting ELECTRO KING!</p>
-
-        <div style="text-align: center; margin-top: 24px;">
-            <a href="index.html" class="btn-play">⚡ START PLAYING ELECTRO KING</a>
-        </div>
-
-        <div class="footer">
+        <footer class="site-footer">
             <div>&copy; 2026 ELECTRO KING &bull; Created by Viaan Patel &bull; Published by Shanky Patel</div>
-            <div class="footer-links">
+            <div class="footer-nav">
+                <a href="index.html">Play Game</a> &bull;
+                <a href="about.html">About Us</a> &bull;
                 <a href="terms.html">Terms and Conditions</a> &bull;
                 <a href="privacy.html">Privacy Policy</a> &bull;
-                <a href="contact.html">Contact Us</a> &bull;
-                <a href="about.html">About Us</a>
+                <a href="contact.html">Contact Us</a>
             </div>
-        </div>
+        </footer>
     </div>
 
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
-    <script src="firebase-service.js"></script>
+    <script src="firebase-service.js?v=52"></script>
     <script>
         (function() {
             const form = document.getElementById('contact-support-form');
             const statusEl = document.getElementById('contact-form-status');
             const submitBtn = document.getElementById('contact-submit-btn');
+            const nameEl = document.getElementById('contact-name');
+            const emailEl = document.getElementById('contact-email');
+            const subjectEl = document.getElementById('contact-subject');
+            const messageEl = document.getElementById('contact-message');
+            const botcheckEl = document.getElementById('contact-botcheck');
+            const charCountEl = document.getElementById('message-char-count');
+            const errName = document.getElementById('err-name');
+            const errEmail = document.getElementById('err-email');
+            const errSubject = document.getElementById('err-subject');
+            const errMessage = document.getElementById('err-message');
             if (!form) return;
 
-            if (typeof firebase !== 'undefined' && firebase.auth) {
-                firebase.auth().onAuthStateChanged(function(user) {
-                    if (user) {
-                        const nameEl = document.getElementById('contact-name');
-                        const emailEl = document.getElementById('contact-email');
-                        if (nameEl && !nameEl.value && user.displayName) nameEl.value = user.displayName;
-                        if (emailEl && !emailEl.value && user.email) emailEl.value = user.email;
-                    }
+            let lastSubmitTs = 0;
+            let isSubmitting = false;
+
+            try {
+                if (typeof initFirebaseService === 'function') {
+                    initFirebaseService();
+                }
+                if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && firebase.auth) {
+                    firebase.auth().onAuthStateChanged(function(user) {
+                        if (user) {
+                            if (nameEl && !nameEl.value && user.displayName) nameEl.value = user.displayName;
+                            if (emailEl && !emailEl.value && user.email) emailEl.value = user.email;
+                        }
+                    });
+                }
+            } catch (fbInitErr) {
+                console.warn('Firebase optional init on contact page skipped:', fbInitErr);
+            }
+
+            if (messageEl && charCountEl) {
+                messageEl.addEventListener('input', function() {
+                    charCountEl.textContent = messageEl.value.length + ' / 2000';
                 });
             }
 
+            function setFieldError(inputEl, errEl, msg) {
+                if (errEl) errEl.textContent = msg || '';
+                if (inputEl) inputEl.classList.toggle('invalid', !!msg);
+            }
+
+            function validateFields() {
+                const name = (nameEl.value || '').trim();
+                const email = (emailEl.value || '').trim();
+                const subject = (subjectEl.value || '').trim();
+                const message = (messageEl.value || '').trim();
+                let valid = true;
+
+                if (name.length < 2 || name.length > 80) {
+                    setFieldError(nameEl, errName, 'Enter your name (2–80 characters).');
+                    valid = false;
+                } else {
+                    setFieldError(nameEl, errName, '');
+                }
+
+                if (!/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(email) || email.length > 120) {
+                    setFieldError(emailEl, errEmail, 'Enter a valid email address.');
+                    valid = false;
+                } else {
+                    setFieldError(emailEl, errEmail, '');
+                }
+
+                if (subject.length < 2 || subject.length > 120) {
+                    setFieldError(subjectEl, errSubject, 'Enter a subject (2–120 characters).');
+                    valid = false;
+                } else {
+                    setFieldError(subjectEl, errSubject, '');
+                }
+
+                if (message.length < 5 || message.length > 2000) {
+                    setFieldError(messageEl, errMessage, 'Message must be 5–2000 characters.');
+                    valid = false;
+                } else {
+                    setFieldError(messageEl, errMessage, '');
+                }
+
+                return { valid, name, email, subject, message };
+            }
+
+            [nameEl, emailEl, subjectEl, messageEl].forEach(el => {
+                if (el) el.addEventListener('input', () => validateFields());
+            });
+
             form.addEventListener('submit', async function(e) {
                 e.preventDefault();
-                const name = document.getElementById('contact-name').value.trim();
-                const email = document.getElementById('contact-email').value.trim();
-                const subject = document.getElementById('contact-subject').value.trim();
-                const message = document.getElementById('contact-message').value.trim();
+                if (isSubmitting) return;
+                statusEl.className = 'status-banner';
+                statusEl.textContent = '';
 
-                if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(email) || subject.length < 2 || message.length < 5) {
-                    statusEl.style.display = 'block';
-                    statusEl.style.background = 'rgba(239, 68, 68, 0.15)';
-                    statusEl.style.border = '1px solid #ef4444';
-                    statusEl.style.color = '#fca5a5';
-                    statusEl.textContent = '⚠️ Please fill in all required fields with a valid email address.';
+                if (botcheckEl && botcheckEl.checked) {
+                    return; // Ignore automated spam bots quietly
+                }
+
+                const now = Date.now();
+                if (now - lastSubmitTs < 10000) {
+                    statusEl.className = 'status-banner error';
+                    statusEl.textContent = '⏳ Please wait a few seconds before sending another message.';
                     return;
                 }
 
+                const { valid, name, email, subject, message } = validateFields();
+                if (!valid) {
+                    statusEl.className = 'status-banner error';
+                    statusEl.textContent = '⚠️ Please correct the highlighted fields before submitting.';
+                    return;
+                }
+
+                isSubmitting = true;
                 submitBtn.disabled = true;
                 submitBtn.textContent = 'SENDING...';
-                statusEl.style.display = 'none';
+
+                let refId = '';
+                let firestoreOk = false;
+                let web3Ok = false;
+                let errDetail = '';
 
                 try {
-                    let refId = '';
                     if (typeof fbSubmitContactMessage === 'function') {
                         try {
                             refId = await fbSubmitContactMessage({ name, email, subject, message });
+                            firestoreOk = !!refId;
                         } catch (fbErr) {
-                            console.warn('Firestore contact save skipped:', fbErr);
+                            console.warn('Firestore contact save warning:', fbErr);
                         }
                     }
 
@@ -377,6 +283,8 @@
                         },
                         body: JSON.stringify({
                             access_key: 'd532f408-06e9-4fc6-a5df-4587e2e6320b',
+                            from_name: 'Electro King Support Form',
+                            botcheck: false,
                             name: name,
                             email: email,
                             subject: '[ELECTRO KING] ' + subject,
@@ -384,27 +292,43 @@
                         })
                     });
 
-                    if (!emailRes.ok && !refId) {
-                        throw new Error('Could not deliver message');
+                    const emailJson = await emailRes.json().catch(() => null);
+                    web3Ok = !!(emailRes.ok && emailJson && emailJson.success === true);
+                    if (!web3Ok) {
+                        errDetail = (emailJson && emailJson.message)
+                            ? String(emailJson.message)
+                            : ('Web3Forms rejected the request (HTTP ' + emailRes.status + ')');
                     }
-
-                    statusEl.style.display = 'block';
-                    statusEl.style.background = 'rgba(34, 197, 94, 0.15)';
-                    statusEl.style.border = '1px solid #22c55e';
-                    statusEl.style.color = '#86efac';
-                    statusEl.textContent = '✅ Message sent successfully!' + (refId ? ' Reference ID: ' + refId + '.' : '') + ' Our support team will reply to ' + email + '.';
-                    form.reset();
-                } catch (err) {
-                    statusEl.style.display = 'block';
-                    statusEl.style.background = 'rgba(239, 68, 68, 0.15)';
-                    statusEl.style.border = '1px solid #ef4444';
-                    statusEl.style.color = '#fca5a5';
-                    const mailto = 'mailto:noctwebsitestudio@gmail.com?subject=' + encodeURIComponent('[ELECTRO KING] ' + subject) + '&body=' + encodeURIComponent('From: ' + name + ' (' + email + ')\n\n' + message);
-                    statusEl.innerHTML = '❌ Could not send automatically (' + (err.message || 'Network error') + '). <a href="' + mailto + '" style="color:#00f3ff; text-decoration:underline; font-weight:700;">Click here to send directly via Email App ➔</a>';
-                } finally {
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = 'SUBMIT MESSAGE ⚡';
+                } catch (networkErr) {
+                    errDetail = networkErr && networkErr.message ? networkErr.message : 'Network error';
                 }
+
+                if (web3Ok) {
+                    lastSubmitTs = Date.now();
+                    statusEl.className = 'status-banner success';
+                    statusEl.textContent = '✅ Message delivered via Web3Forms!' + (refId ? ' Reference ID: ' + refId + '.' : '') + ' Reply target: ' + email;
+                    form.reset();
+                    if (charCountEl) charCountEl.textContent = '0 / 2000';
+                    [errName, errEmail, errSubject, errMessage].forEach(el => { if (el) el.textContent = ''; });
+                    [nameEl, emailEl, subjectEl, messageEl].forEach(el => { if (el) el.classList.remove('invalid'); });
+                } else {
+                    statusEl.className = 'status-banner error';
+                    statusEl.textContent = '';
+                    const mailto = 'mailto:noctwebsitestudio@gmail.com?subject=' + encodeURIComponent('[ELECTRO KING] ' + subject) + '&body=' + encodeURIComponent('From: ' + name + ' (' + email + ')\n\n' + message);
+                    const prefix = firestoreOk && refId
+                        ? ('⚠️ Queued locally/Firestore (Ref ' + refId + '), but Web3Forms email delivery did not confirm success (' + (errDetail || 'Unknown error') + '). Your message was kept below — ')
+                        : ('❌ Could not deliver message (' + (errDetail || 'Service unreachable') + '). Your message was kept below — ');
+                    statusEl.appendChild(document.createTextNode(prefix));
+                    const fallbackLink = document.createElement('a');
+                    fallbackLink.href = mailto;
+                    fallbackLink.style.cssText = 'color:#00f5d4; text-decoration:underline;';
+                    fallbackLink.textContent = 'Open your Email App to send directly ➔';
+                    statusEl.appendChild(fallbackLink);
+                }
+
+                isSubmitting = false;
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'SUBMIT MESSAGE ⚡';
             });
         })();
     </script>

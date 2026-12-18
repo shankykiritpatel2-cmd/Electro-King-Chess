@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Electro King Admin</title>
+    <style>
+        body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #080c14; color: #e2e8f0; padding: 16px; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid #1e293b; padding-bottom: 12px; }
+        .title { font-size: 1.2rem; font-weight: 800; color: #00f3ff; }
+        .btn { background: #00f3ff; color: #080c14; border: none; padding: 10px 14px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+        .btn-sec { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
+        .card { background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+        .meta { font-size: 0.78rem; color: #94a3b8; margin-bottom: 6px; }
+        .subj { font-size: 1rem; font-weight: 700; color: #facc15; margin-bottom: 6px; }
+        .msg { font-size: 0.9rem; line-height: 1.4; white-space: pre-wrap; margin-bottom: 12px; }
+        .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="title">⚡ Electro King Admin</div>
+        <button id="auth-btn" class="btn">Sign In</button>
+    </div>
+    <div id="status" style="font-size:0.85rem; color:#94a3b8; margin-bottom:12px;">Sign in with noctwebsitestudio@gmail.com to view messages.</div>
+    <div id="list"></div>
+
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script src="firebase-service.js"></script>
+    <script>
+        const authBtn = document.getElementById('auth-btn');
+        const statusEl = document.getElementById('status');
+        const listEl = document.getElementById('list');
+
+        authBtn.addEventListener('click', async () => {
+            statusEl.textContent = 'Opening Google Sign-In...';
+            try {
+                if (typeof fbSignInWithGoogle === 'function') {
+                    await fbSignInWithGoogle();
+                } else {
+                    const provider = new firebase.auth.GoogleAuthProvider();
+                    provider.setCustomParameters({ prompt: 'select_account' });
+                    await firebase.auth().signInWithPopup(provider);
+                }
+            } catch (e) {
+                statusEl.textContent = 'Sign-in error: ' + (e.message || e);
+            }
+        });
+
+        function mailtoLink(email, subject, body) {
+            return 'mailto:' + encodeURIComponent(email) + '?subject=' + encodeURIComponent('Re: ' + subject) + '&body=' + encodeURIComponent(body);
+        }
+
+        async function loadMessages() {
+            statusEl.textContent = 'Loading messages...';
+            listEl.innerHTML = '';
+            try {
+                const snap = await fbDb.collection('contactMessages').orderBy('createdAt', 'desc').limit(50).get();
+                if (snap.empty) {
+                    statusEl.textContent = 'No messages yet.';
+                    return;
+                }
+                statusEl.textContent = snap.size + ' message(s) loaded.';
+                snap.forEach(doc => {
+                    const d = doc.data() || {};
+                    const name = d.name || 'Player';
+                    const email = d.email || '';
+                    const subject = d.subject || 'Support';
+                    const message = d.message || '';
+                    const card = document.createElement('div');
+                    card.className = 'card';
+
+                    const metaEl = document.createElement('div');
+                    metaEl.className = 'meta';
+                    metaEl.textContent = `${name} (${email})`;
+
+                    const subjEl = document.createElement('div');
+                    subjEl.className = 'subj';
+                    subjEl.textContent = subject;
+
+                    const msgEl = document.createElement('div');
+                    msgEl.className = 'msg';
+                    msgEl.textContent = message;
+
+                    const actionsEl = document.createElement('div');
+                    actionsEl.className = 'actions';
+
+                    const templates = [
+                        { label: '✅ Next Update', body: `Hi ${name},\n\nWe will change this in the next update.\n\nThanks,\nElectro King Team` },
+                        { label: '🌐 Write in English', body: `Hi ${name},\n\nWe did not understand your message, please write it in English.\n\nThanks,\nElectro King Team` },
+                        { label: '✍️ Write Clearly', body: `Hi ${name},\n\nPlease write your message clearly with more details.\n\nThanks,\nElectro King Team` }
+                    ];
+                    templates.forEach(tpl => {
+                        const a = document.createElement('a');
+                        a.className = 'btn-sec';
+                        a.textContent = tpl.label;
+                        a.setAttribute('href', mailtoLink(email, subject, tpl.body));
+                        actionsEl.appendChild(a);
+                    });
+
+                    card.appendChild(metaEl);
+                    card.appendChild(subjEl);
+                    card.appendChild(msgEl);
+                    card.appendChild(actionsEl);
+                    listEl.appendChild(card);
+                });
+            } catch (e) {
+                statusEl.textContent = 'Error loading messages: ' + (e.message || e);
+            }
+        }
+
+        if (typeof firebase !== 'undefined' && firebase.auth) {
+            firebase.auth().onAuthStateChanged(user => {
+                if (user) {
+                    authBtn.textContent = 'Refresh';
+                    authBtn.onclick = loadMessages;
+                    loadMessages();
+                }
+            });
+        }
+    </script>
+</body>
+</html>

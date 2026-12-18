@@ -522,7 +522,7 @@ body {
     pointer-events: none;
     line-height: 1;
     z-index: 2;
-    opacity: 0.8;
+    opacity: 0.92;
 }
 
 .sq-coord-rank {
@@ -535,12 +535,28 @@ body {
     right: 4px;
 }
 
+.board-border.mini-border .sq-coord {
+    font-size: 0.54rem;
+}
+
+.board-border.mini-border .sq-coord-rank {
+    top: 2px;
+    left: 3px;
+}
+
+.board-border.mini-border .sq-coord-file {
+    bottom: 2px;
+    right: 3px;
+}
+
 .square.light .sq-coord {
-    color: var(--board-dark);
+    color: rgba(8, 12, 24, 0.88);
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .square.dark .sq-coord {
-    color: var(--board-light);
+    color: rgba(241, 245, 249, 0.86);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
 }
 
 .square.check-square {
@@ -853,6 +869,18 @@ body {
     font-size: 0.7rem;
     color: var(--text-muted);
     font-weight: 600;
+}
+
+#home-2p-group,
+.setup-col-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.setup-col-stack {
+    width: 100%;
+    min-width: 0;
 }
 
 .home-card-section {
@@ -2595,6 +2623,18 @@ body.is-android .android-only-widget {
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 12px;
+        align-items: start;
+    }
+    .setup-col-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    #home-setup-left-col {
+        grid-column: 1;
+    }
+    #home-setup-right-col {
+        grid-column: 2;
     }
     #home-2p-group > .home-card-section:first-child {
         grid-column: 1 / -1;
@@ -3832,4 +3872,114 @@ body,
     .menu-hero-card .menu-stat-item .stat-num {
         font-size: 1.08rem;
     }
+}
+
+/* =========================================================
+   IDENTITY VERIFICATION BADGES (OWNER & VERIFIED ACCOUNTS)
+   ========================================================= */
+.identity-name-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-width: 0;
+    vertical-align: middle;
+}
+
+.identity-name-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.identity-name-suffix {
+    flex-shrink: 0;
+    font-size: 0.86em;
+    opacity: 0.9;
+}
+
+.identity-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    padding: 2px 7px 2px 5px;
+    border-radius: 999px;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.58rem;
+    font-weight: 800;
+    letter-spacing: 0.45px;
+    line-height: 1.1;
+    text-transform: uppercase;
+    white-space: nowrap;
+    user-select: none;
+    vertical-align: middle;
+}
+
+.identity-badge svg {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    display: block;
+}
+
+.identity-badge--owner {
+    background: linear-gradient(135deg, rgba(16, 12, 42, 0.96) 0%, rgba(12, 34, 58, 0.96) 100%);
+    border: 1px solid rgba(255, 209, 102, 0.82);
+    color: #ffd166;
+    box-shadow: 0 0 10px rgba(255, 209, 102, 0.25), 0 0 6px var(--primary-glow), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.identity-badge--verified {
+    background: linear-gradient(135deg, rgba(6, 26, 40, 0.95) 0%, rgba(12, 44, 54, 0.95) 100%);
+    border: 1px solid var(--primary);
+    color: var(--primary-light);
+    box-shadow: 0 0 8px var(--primary-glow), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.history-item-title .identity-badge,
+.player-name-tag .identity-badge,
+.account-row-val .identity-badge {
+    font-size: 0.54rem;
+    padding: 2px 5px 2px 4px;
+    gap: 3px;
+}
+
+.history-item-title .identity-badge svg,
+.player-name-tag .identity-badge svg,
+.account-row-val .identity-badge svg {
+    width: 10px;
+    height: 10px;
+}
+
+.menu-player-name,
+.profile-username,
+.history-item-title {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    min-width: 0;
+}
+
+/* Background Music Volume Control */
+.pref-volume-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pref-range {
+    width: 108px;
+    height: 5px;
+    cursor: pointer;
+    accent-color: var(--primary);
+}
+
+.pref-volume-val {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--primary-light);
+    min-width: 34px;
+    text-align: right;
 }

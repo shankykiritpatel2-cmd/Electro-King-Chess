@@ -172,7 +172,7 @@
                     <!-- 2-PLAYER SETTINGS CONTAINER -->
                     <div id="home-2p-group">
                         <!-- PLAY MODE -->
-                        <div class="home-card-section">
+                        <div class="home-card-section" id="home-play-mode-section">
                             <label class="setup-label">⚔️ Play Mode</label>
                             <div class="mode-toggle-group">
                                 <button type="button" class="mode-btn active" id="home-2p-mode-ai">vs. AI Bot 🤖</button>
@@ -181,66 +181,72 @@
                             </div>
                         </div>
 
-                        <!-- ONLINE FRIEND MATCH (ROOM CODE) -->
-                        <div class="home-card-section hidden" id="home-online-section">
-                            <label class="setup-label">🌐 Online Friend Match</label>
-                            <p style="font-size:0.75rem; color:var(--text-muted); margin-bottom:8px;">Play live with a friend on another phone using a 6-digit Room Code.</p>
-                            <div style="display:flex; gap:8px; margin-bottom:8px;">
-                                <button type="button" class="primary-btn" id="online-create-room-btn" style="flex:1; padding:10px;">⚡ Create Room</button>
-                            </div>
-                            <div style="display:flex; gap:8px;">
-                                <input type="text" id="online-room-code-input" class="setup-input" placeholder="Enter 6-digit code" maxlength="6" style="flex:1;">
-                                <button type="button" class="secondary-btn" id="online-join-room-btn" style="padding:10px 14px;">Join 🤝</button>
-                            </div>
-                        </div>
-
-                        <!-- CLOCK SPEED SELECTION (Default: NONE) -->
-                        <div class="home-card-section" style="align-self: start;">
-                            <label class="setup-label">⏱️ Match Timer</label>
-                            <div class="timer-toggle-group" id="home-timer-group">
-                                <button type="button" class="clock-btn active" data-time="0">♾️ None</button>
-                                <button type="button" class="clock-btn" data-time="180">⚡ 3m Blitz</button>
-                                <button type="button" class="clock-btn" data-time="300">⏱️ 5m Rapid</button>
-                                <button type="button" class="clock-btn" data-time="600">⏱️ 10m</button>
-                            </div>
-                        </div>
-
-                        <!-- PLAYER NAME -->
-                        <div class="home-card-section" id="home-player-name-section">
-                            <label class="setup-label" for="home-player-name">👤 Player Name</label>
-                            <input type="text" id="home-player-name" class="setup-input" placeholder="Enter your name">
-                        </div>
-
-                        <!-- PASS & PLAY 2 NAMES (Only for Local) -->
-                        <div class="home-card-section hidden" id="home-local-names-section">
-                            <div class="name-grid">
-                                <div>
-                                    <label class="setup-label" for="home-p1-name">⚪ Player 1 (White)</label>
-                                    <input type="text" id="home-p1-name" class="setup-input" placeholder="Player 1">
+                        <!-- LEFT SETUP COLUMN (Mode-specific Player / Room Setup) -->
+                        <div class="setup-col-stack" id="home-setup-left-col">
+                            <!-- ONLINE FRIEND MATCH (ROOM CODE) -->
+                            <div class="home-card-section hidden" id="home-online-section">
+                                <label class="setup-label">🌐 Online Friend Match</label>
+                                <p style="font-size:0.75rem; color:var(--text-muted); margin-bottom:8px;">Play live with a friend on another phone using a 6-digit Room Code.</p>
+                                <div style="display:flex; gap:8px; margin-bottom:8px;">
+                                    <button type="button" class="primary-btn" id="online-create-room-btn" style="flex:1; padding:10px;">⚡ Create Room</button>
                                 </div>
-                                <div>
-                                    <label class="setup-label" for="home-p2-name">⚫ Player 2 (Black)</label>
-                                    <input type="text" id="home-p2-name" class="setup-input" placeholder="Player 2">
+                                <div style="display:flex; gap:8px;">
+                                    <input type="text" id="online-room-code-input" class="setup-input" placeholder="Enter 6-digit code" maxlength="6" style="flex:1;">
+                                    <button type="button" class="secondary-btn" id="online-join-room-btn" style="padding:10px 14px;">Join 🤝</button>
                                 </div>
                             </div>
-                        </div>
 
-                        <!-- SIDE SELECTOR (Only for vs AI) -->
-                        <div class="home-card-section" id="home-side-select-section">
-                            <label class="setup-label">🎨 Play As</label>
-                            <div class="color-toggle-group">
-                                <button type="button" class="color-btn active" id="home-side-white" data-side="white">⚪ White</button>
-                                <button type="button" class="color-btn" id="home-side-random" data-side="random">🎲 Random</button>
-                                <button type="button" class="color-btn" id="home-side-black" data-side="black">⚫ Black</button>
+                            <!-- PLAYER NAME -->
+                            <div class="home-card-section" id="home-player-name-section">
+                                <label class="setup-label" for="home-player-name">👤 Player Name</label>
+                                <input type="text" id="home-player-name" class="setup-input" placeholder="Enter your name">
+                            </div>
+
+                            <!-- PASS & PLAY 2 NAMES (Only for Local) -->
+                            <div class="home-card-section hidden" id="home-local-names-section">
+                                <div class="name-grid">
+                                    <div>
+                                        <label class="setup-label" for="home-p1-name">⚪ Player 1 (White)</label>
+                                        <input type="text" id="home-p1-name" class="setup-input" placeholder="Player 1">
+                                    </div>
+                                    <div>
+                                        <label class="setup-label" for="home-p2-name">⚫ Player 2 (Black)</label>
+                                        <input type="text" id="home-p2-name" class="setup-input" placeholder="Player 2">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- SIDE SELECTOR (Only for vs AI) -->
+                            <div class="home-card-section" id="home-side-select-section">
+                                <label class="setup-label">🎨 Play As</label>
+                                <div class="color-toggle-group">
+                                    <button type="button" class="color-btn active" id="home-side-white" data-side="white">⚪ White</button>
+                                    <button type="button" class="color-btn" id="home-side-random" data-side="random">🎲 Random</button>
+                                    <button type="button" class="color-btn" id="home-side-black" data-side="black">⚫ Black</button>
+                                </div>
                             </div>
                         </div>
 
-                        <!-- BOARD ORIENTATION (FLIP BOARD OPTION) -->
-                        <div class="home-card-section" id="home-orientation-section">
-                            <label class="setup-label">🔄 Board Orientation</label>
-                            <div class="mode-toggle-group">
-                                <button type="button" class="mode-btn active" id="home-flip-normal-btn" data-orientation="normal">⚪ Normal (White Bottom)</button>
-                                <button type="button" class="mode-btn" id="home-flip-flipped-btn" data-orientation="flipped">🔄 Flip Board (Black Bottom)</button>
+                        <!-- RIGHT SETUP COLUMN (Match Timer + Board Orientation Stacked Neatly) -->
+                        <div class="setup-col-stack" id="home-setup-right-col">
+                            <!-- CLOCK SPEED SELECTION (Default: NONE) -->
+                            <div class="home-card-section" id="home-timer-section">
+                                <label class="setup-label">⏱️ Match Timer</label>
+                                <div class="timer-toggle-group" id="home-timer-group">
+                                    <button type="button" class="clock-btn active" data-time="0">♾️ None</button>
+                                    <button type="button" class="clock-btn" data-time="180">⚡ 3m Blitz</button>
+                                    <button type="button" class="clock-btn" data-time="300">⏱️ 5m Rapid</button>
+                                    <button type="button" class="clock-btn" data-time="600">⏱️ 10m</button>
+                                </div>
+                            </div>
+
+                            <!-- BOARD ORIENTATION (FLIP BOARD OPTION DIRECTLY BELOW MATCH TIMER) -->
+                            <div class="home-card-section" id="home-orientation-section">
+                                <label class="setup-label">🔄 Board Orientation</label>
+                                <div class="mode-toggle-group">
+                                    <button type="button" class="mode-btn active" id="home-flip-normal-btn" data-orientation="normal">⚪ Normal (White Bottom)</button>
+                                    <button type="button" class="mode-btn" id="home-flip-flipped-btn" data-orientation="flipped">🔄 Flip Board (Black Bottom)</button>
+                                </div>
                             </div>
                         </div>
 
@@ -445,7 +451,6 @@
                         <div class="puzzle-actions">
                             <button id="puzzle-prev-btn" class="secondary-btn btn-sm">⬅️ Prev</button>
                             <button id="puzzle-hint-btn" class="secondary-btn btn-sm">💡 Hint</button>
-                            <button id="puzzle-reset-btn" class="secondary-btn btn-sm">🔄 Reset</button>
                             <button id="puzzle-next-btn" class="primary-btn btn-sm">Next ➡️</button>
                         </div>
                         <div class="puzzle-status-feedback" id="puzzle-feedback"></div>
@@ -575,81 +580,23 @@
                         </div>
                     </div>
 
-                    <!-- ANDROID HOME SCREEN WIDGETS (ELECTRO KING) - Only on Android devices/app -->
-                    <div class="settings-card android-only-widget" id="android-widgets-card">
-                        <h4 class="settings-heading">📱 Android Home Screen Widgets</h4>
-                        <p style="font-size: 0.74rem; color: var(--text-muted); margin-bottom: 8px;">Configure your home-screen widget styling and quick actions for ELECTRO KING:</p>
-                        
-                        <!-- Live Widget Banner Preview (4x1 & Multi-Button) -->
-                        <div class="widget-preview-box" id="widget-preview-box">
-                            <div class="widget-preview-item style-cyber" id="widget-preview-card">
-                                <div class="wp-left">
-                                    <span class="wp-icon">⚡</span>
-                                    <div class="wp-text">
-                                        <span class="wp-title" id="wp-title-text">ELECTRO KING ⚡</span>
-                                        <span class="wp-sub" id="wp-sub-text">⚡ Ready to Battle</span>
-                                    </div>
-                                </div>
-                                <div class="wp-action-btns">
-                                    <button type="button" class="wp-play-btn" id="wp-play-btn">⚡ Play</button>
-                                    <button type="button" class="wp-btn-sec" id="wp-puzzle-btn">🧩 Tactics</button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Widget Title Editor -->
-                        <div class="widget-input-row" style="margin-top: 10px;">
-                            <label class="setup-label">✏️ Widget Title</label>
-                            <input type="text" id="widget-title-input" value="ELECTRO KING ⚡" maxlength="24" placeholder="Enter widget title...">
-                        </div>
-
-                        <!-- Widget Subtitle Editor & Presets -->
-                        <div class="widget-input-row">
-                            <label class="setup-label">💬 Widget Subtitle / Status</label>
-                            <input type="text" id="widget-sub-input" value="⚡ Ready to Battle" maxlength="32" placeholder="Enter subtitle or status...">
-                            <div class="widget-preset-chips" id="widget-preset-chips">
-                                <button type="button" class="widget-preset-chip active" data-preset="⚡ Ready to Battle">⚡ Ready to Battle</button>
-                                <button type="button" class="widget-preset-chip" data-preset="🧩 Daily Puzzles">🧩 Daily Puzzles</button>
-                                <button type="button" class="widget-preset-chip" data-preset="👑 Grandmaster Grind">👑 Grandmaster</button>
-                                <button type="button" class="widget-preset-chip" data-preset="⚡ Electro Blitz">⚡ Electro Blitz</button>
-                            </div>
-                        </div>
-
-                        <!-- Widget Style Theme Grid -->
-                        <div style="margin-top: 10px;">
-                            <label class="setup-label">🎨 Widget Color Style</label>
-                            <div class="theme-toggle-grid" id="widget-style-toggle-grid">
-                                <button type="button" class="theme-card-btn active" data-wstyle="cyber">
-                                    <span class="theme-swatch" style="background: linear-gradient(135deg, #00f5d4 0%, #9d4edd 100%);"></span>
-                                    <span class="theme-name">⚡ Cyber Neon</span>
-                                </button>
-                                <button type="button" class="theme-card-btn" data-wstyle="obsidian">
-                                    <span class="theme-swatch" style="background: linear-gradient(135deg, #4cc9f0 0%, #7209b7 100%);"></span>
-                                    <span class="theme-name">🌌 Obsidian</span>
-                                </button>
-                                <button type="button" class="theme-card-btn" data-wstyle="gold">
-                                    <span class="theme-swatch" style="background: linear-gradient(135deg, #ffd166 0%, #ff9f1c 100%);"></span>
-                                    <span class="theme-name">👑 Gold Volt</span>
-                                </button>
-                                <button type="button" class="theme-card-btn" data-wstyle="matrix">
-                                    <span class="theme-swatch" style="background: linear-gradient(135deg, #00ff66 0%, #07170c 100%);"></span>
-                                    <span class="theme-name">🌲 Matrix</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Save & Apply Button -->
-                        <button type="button" class="start-btn" id="widget-save-btn" style="margin-top: 12px; width: 100%; font-size: 0.88rem; padding: 12px;">
-                            ⚡ SAVE & APPLY TO WIDGETS
-                        </button>
-                    </div>
-
                     <!-- PREFERENCES SETTINGS -->
                     <div class="settings-card">
                         <h4 class="settings-heading">⚙️ Game Preferences</h4>
                         <div class="pref-row">
                             <span>🔊 Sound Effects</span>
                             <input type="checkbox" id="pref-sound-toggle" checked>
+                        </div>
+                        <div class="pref-row">
+                            <span>🎵 Background Music</span>
+                            <input type="checkbox" id="pref-music-toggle" checked>
+                        </div>
+                        <div class="pref-row pref-volume-row">
+                            <span>🎚️ Music Volume</span>
+                            <div class="pref-volume-wrap">
+                                <input type="range" id="pref-music-volume" class="pref-range" min="0" max="100" value="35" aria-label="Background Music Volume">
+                                <span id="pref-music-volume-val" class="pref-volume-val">35%</span>
+                            </div>
                         </div>
                         <div class="pref-row">
                             <span>📳 Haptic Vibration</span>
@@ -889,6 +836,17 @@
                         <div class="pref-row">
                             <span>🔊 Sound Effects</span>
                             <input type="checkbox" id="settings-sound-toggle" checked>
+                        </div>
+                        <div class="pref-row">
+                            <span>🎵 Background Music</span>
+                            <input type="checkbox" id="settings-music-toggle" checked>
+                        </div>
+                        <div class="pref-row pref-volume-row">
+                            <span>🎚️ Music Volume</span>
+                            <div class="pref-volume-wrap">
+                                <input type="range" id="settings-music-volume" class="pref-range" min="0" max="100" value="35" aria-label="Background Music Volume">
+                                <span id="settings-music-volume-val" class="pref-volume-val">35%</span>
+                            </div>
                         </div>
                         <div class="pref-row">
                             <span>📳 Haptic Vibration</span>
@@ -1304,6 +1262,17 @@
                     <input type="checkbox" id="modal-sound-toggle" checked>
                 </div>
                 <div class="pref-row">
+                    <span>🎵 Background Music</span>
+                    <input type="checkbox" id="modal-music-toggle" checked>
+                </div>
+                <div class="pref-row pref-volume-row">
+                    <span>🎚️ Music Volume</span>
+                    <div class="pref-volume-wrap">
+                        <input type="range" id="modal-music-volume" class="pref-range" min="0" max="100" value="35" aria-label="Background Music Volume">
+                        <span id="modal-music-volume-val" class="pref-volume-val">35%</span>
+                    </div>
+                </div>
+                <div class="pref-row">
                     <span>📳 Haptic Vibration</span>
                     <input type="checkbox" id="modal-vibrate-toggle" checked>
                 </div>
@@ -1430,10 +1399,10 @@
             <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.7 ⚡</h2>
             <p class="modal-sub" style="text-align:center;">Latest improvements &amp; fixes</p>
             <ul style="font-size:0.84rem; color:#e2e8f0; line-height:1.6; padding-left:18px; margin:10px 0 16px;">
-                <li><b>Global Leaderboard Fix:</b> Full cross-device sync across Web &amp; Android with live rankings.</li>
-                <li><b>Futuristic Profile Header:</b> Glowing neon chess knight backdrop &amp; open borderless stats.</li>
-                <li><b>Stockfish AI Slider:</b> 100–2800 Elo slider, Random Opponent &amp; Recommended presets.</li>
-                <li><b>Safe Cloud Sessions:</b> Automatic session restoration &amp; Guest-mode cloud protection.</li>
+                <li><b>Global Leaderboard &amp; Official Badges:</b> Cross-device cloud sync with verified UID-secured Owner &amp; Verified badges.</li>
+                <li><b>Daily 5 Stockfish Puzzles &amp; Coordinates:</b> Fresh daily tactical sets, FIDE-verified mate checks, and A–H / 1–8 board coordinates.</li>
+                <li><b>Ambient Background Music &amp; Fair Play:</b> Smooth looping synth music with volume controls, theme-synced Android widgets, and online hint lock.</li>
+                <li><b>Streamlined Setup &amp; Futuristic UI:</b> Aligned Match Setup panels, glowing knight hero header, and upgraded Web3Forms Support page.</li>
             </ul>
             <button type="button" class="start-btn" id="whats-new-close-btn" style="width:100%;">AWESOME! ⚡</button>
         </div>

@@ -35,16 +35,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Widget Configuration Activity for Native Android Launcher Editing -->
-        <activity
-            android:name=".WidgetConfigureActivity"
-            android:exported="true"
-            android:theme="@style/Theme.ElectroKing">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
-            </intent-filter>
-        </activity>
-
         <!-- Widget 4x1 (Wide Banner) -->
         <receiver
             android:name=".ElectroKingWidget4x1"

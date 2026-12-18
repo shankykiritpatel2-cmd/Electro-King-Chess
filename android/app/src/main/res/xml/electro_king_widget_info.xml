@@ -8,6 +8,5 @@
     android:initialLayout="@layout/widget_electro_king"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:configure="com.electroking.chess.WidgetConfigureActivity"
     android:description="@string/app_name">
 </appwidget-provider>

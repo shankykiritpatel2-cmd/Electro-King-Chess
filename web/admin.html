@@ -71,16 +71,39 @@
                     const message = d.message || '';
                     const card = document.createElement('div');
                     card.className = 'card';
-                    card.innerHTML = `
-                        <div class="meta">${name} (${email})</div>
-                        <div class="subj">${subject}</div>
-                        <div class="msg">${message}</div>
-                        <div class="actions">
-                            <a class="btn-sec" href="${mailtoLink(email, subject, `Hi ${name},\n\nWe will change this in the next update.\n\nThanks,\nElectro King Team`)}">✅ Next Update</a>
-                            <a class="btn-sec" href="${mailtoLink(email, subject, `Hi ${name},\n\nWe did not understand your message, please write it in English.\n\nThanks,\nElectro King Team`)}">🌐 Write in English</a>
-                            <a class="btn-sec" href="${mailtoLink(email, subject, `Hi ${name},\n\nPlease write your message clearly with more details.\n\nThanks,\nElectro King Team`)}">✍️ Write Clearly</a>
-                        </div>
-                    `;
+
+                    const metaEl = document.createElement('div');
+                    metaEl.className = 'meta';
+                    metaEl.textContent = `${name} (${email})`;
+
+                    const subjEl = document.createElement('div');
+                    subjEl.className = 'subj';
+                    subjEl.textContent = subject;
+
+                    const msgEl = document.createElement('div');
+                    msgEl.className = 'msg';
+                    msgEl.textContent = message;
+
+                    const actionsEl = document.createElement('div');
+                    actionsEl.className = 'actions';
+
+                    const templates = [
+                        { label: '✅ Next Update', body: `Hi ${name},\n\nWe will change this in the next update.\n\nThanks,\nElectro King Team` },
+                        { label: '🌐 Write in English', body: `Hi ${name},\n\nWe did not understand your message, please write it in English.\n\nThanks,\nElectro King Team` },
+                        { label: '✍️ Write Clearly', body: `Hi ${name},\n\nPlease write your message clearly with more details.\n\nThanks,\nElectro King Team` }
+                    ];
+                    templates.forEach(tpl => {
+                        const a = document.createElement('a');
+                        a.className = 'btn-sec';
+                        a.textContent = tpl.label;
+                        a.setAttribute('href', mailtoLink(email, subject, tpl.body));
+                        actionsEl.appendChild(a);
+                    });
+
+                    card.appendChild(metaEl);
+                    card.appendChild(subjEl);
+                    card.appendChild(msgEl);
+                    card.appendChild(actionsEl);
                     listEl.appendChild(card);
                 });
             } catch (e) {

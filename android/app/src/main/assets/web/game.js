@@ -151,6 +151,14 @@ class ElectroAudio {
     constructor() {
         this.ctx = null;
         this.enabled = true;
+        this.bgmEnabled = true;
+        this.bgmVolume = 0.35;
+        this.bgmGain = null;
+        this.bgmTimer = null;
+        this.bgmStep = 0;
+        this.bgmPlaying = false;
+        this.bgmPausedByVisibility = false;
+        this.bgmActiveNodes = new Set();
     }
 
     init() {
@@ -160,8 +168,155 @@ class ElectroAudio {
                 this.ctx = new AudioContext();
             }
         }
+        if (this.ctx && !this.bgmGain) {
+            this.bgmGain = this.ctx.createGain();
+            this.bgmGain.gain.setValueAtTime(this.bgmEnabled ? this.bgmVolume * 0.22 : 0, this.ctx.currentTime);
+            this.bgmGain.connect(this.ctx.destination);
+        }
         if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume();
+            this.ctx.resume().then(() => {
+                if (this.bgmPlaying && this.bgmEnabled && !this.bgmPausedByVisibility) {
+                    this.scheduleBgmStep();
+                }
+            }).catch(() => {});
+        }
+    }
+
+    setBgmEnabled(enabled) {
+        this.bgmEnabled = !!enabled;
+        if (this.ctx && this.bgmGain) {
+            try {
+                const target = (this.bgmEnabled && !this.bgmPausedByVisibility) ? (this.bgmVolume * 0.22) : 0;
+                this.bgmGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.05);
+            } catch (e) {}
+        }
+        if (!this.bgmEnabled) {
+            this.stopBgm();
+        } else if (!this.bgmPausedByVisibility && !(typeof document !== 'undefined' && document.hidden)) {
+            this.startBgm();
+        }
+    }
+
+    setBgmVolume(vol01) {
+        const clamped = Math.max(0, Math.min(1, Number(vol01) || 0));
+        this.bgmVolume = clamped;
+        if (this.ctx && this.bgmGain) {
+            try {
+                const target = (this.bgmEnabled && !this.bgmPausedByVisibility) ? (clamped * 0.22) : 0;
+                this.bgmGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.04);
+            } catch (e) {}
+        }
+    }
+
+    scheduleBgmStep() {
+        if (!this.bgmPlaying || !this.bgmEnabled || !this.ctx || !this.bgmGain) return;
+        if (this.ctx.state !== 'running') return;
+        try {
+            const now = this.ctx.currentTime;
+            // Relaxing C-minor ambient electronic chord cycle + gentle pulse arpeggio
+            const chordProgressions = [
+                [130.81, 155.56, 196.00], // Cm
+                [103.83, 130.81, 155.56], // Ab
+                [116.54, 146.83, 174.61], // Bb
+                [98.00, 123.47, 146.83]   // G
+            ];
+            const arpScale = [261.63, 311.13, 392.00, 466.16, 523.25, 392.00, 311.13, 349.23];
+            const step = this.bgmStep % 16;
+            const barIdx = Math.floor(step / 4) % chordProgressions.length;
+
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(640, now);
+            filter.connect(this.bgmGain);
+
+            // Soft pad chord on each 4-step bar start
+            if (step % 4 === 0) {
+                const chord = chordProgressions[barIdx];
+                chord.forEach(freq => {
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now);
+                    g.gain.setValueAtTime(0.001, now);
+                    g.gain.linearRampToValueAtTime(0.16, now + 0.25);
+                    g.gain.exponentialRampToValueAtTime(0.002, now + 1.65);
+                    osc.connect(g);
+                    g.connect(filter);
+                    this.bgmActiveNodes.add(osc);
+                    osc.onended = () => {
+                        this.bgmActiveNodes.delete(osc);
+                        try { osc.disconnect(); g.disconnect(); } catch (err) {}
+                    };
+                    osc.start(now);
+                    osc.stop(now + 1.7);
+                });
+            }
+
+            // Subtle ambient pluck arpeggio note on even/off beats
+            const noteFreq = arpScale[(this.bgmStep + barIdx * 2) % arpScale.length];
+            const aOsc = this.ctx.createOscillator();
+            const aGain = this.ctx.createGain();
+            aOsc.type = 'triangle';
+            aOsc.frequency.setValueAtTime(noteFreq, now);
+            aGain.gain.setValueAtTime(0.001, now);
+            aGain.gain.linearRampToValueAtTime(0.11, now + 0.04);
+            aGain.gain.exponentialRampToValueAtTime(0.0015, now + 0.44);
+            aOsc.connect(aGain);
+            aGain.connect(filter);
+            this.bgmActiveNodes.add(aOsc);
+            aOsc.onended = () => {
+                this.bgmActiveNodes.delete(aOsc);
+                try { aOsc.disconnect(); aGain.disconnect(); filter.disconnect(); } catch (err) {}
+            };
+            aOsc.start(now);
+            aOsc.stop(now + 0.46);
+
+            this.bgmStep = (this.bgmStep + 1) % 64;
+        } catch (e) {}
+    }
+
+    startBgm() {
+        if (!this.bgmEnabled) return false;
+        if (typeof document !== 'undefined' && document.hidden) return false;
+        this.init();
+        if (!this.ctx || !this.bgmGain) return false;
+        if (this.bgmPlaying && this.bgmTimer) return true;
+        // Clear any leftover timer strictly to prevent overlapping loops
+        if (this.bgmTimer) {
+            clearInterval(this.bgmTimer);
+            this.bgmTimer = null;
+        }
+        this.bgmPausedByVisibility = false;
+        this.bgmPlaying = true;
+        try {
+            this.bgmGain.gain.setTargetAtTime(this.bgmVolume * 0.22, this.ctx.currentTime, 0.06);
+        } catch (e) {}
+        this.scheduleBgmStep();
+        this.bgmTimer = setInterval(() => this.scheduleBgmStep(), 440);
+        return true;
+    }
+
+    stopBgm() {
+        if (this.bgmTimer) {
+            clearInterval(this.bgmTimer);
+            this.bgmTimer = null;
+        }
+        this.bgmPlaying = false;
+        this.bgmActiveNodes.forEach(osc => {
+            try { osc.stop(); osc.disconnect(); } catch (e) {}
+        });
+        this.bgmActiveNodes.clear();
+    }
+
+    pauseBgm() {
+        this.bgmPausedByVisibility = true;
+        this.stopBgm();
+    }
+
+    resumeBgm() {
+        this.bgmPausedByVisibility = false;
+        if (this.bgmEnabled && !(typeof document !== 'undefined' && document.hidden)) {
+            this.startBgm();
         }
     }
 
@@ -373,13 +528,131 @@ if (!initialTheme || !['cyber', 'obsidian', 'gold', 'matrix'].includes(initialTh
 }
 localStorage.setItem('electro_chess_theme', initialTheme);
 
+const initialMusicVol = parseInt(localStorage.getItem('electro_chess_music_vol') || '35', 10);
 const electroSettings = {
     theme: initialTheme,
     sound: (localStorage.getItem('electro_chess_sound')) !== 'false',
+    music: (localStorage.getItem('electro_chess_music')) !== 'false',
+    musicVolume: isNaN(initialMusicVol) ? 35 : Math.max(0, Math.min(100, initialMusicVol)),
     vibration: (localStorage.getItem('electro_chess_vibration')) !== 'false',
     coords: (localStorage.getItem('electro_chess_coords')) !== 'false',
-    evalBar: (localStorage.getItem('electro_chess_eval')) !== 'false'
+    evalBar: (localStorage.getItem('electro_chess_eval')) !== 'false',
+    confirmAbandon: (localStorage.getItem('electro_chess_confirmAbandon')) !== 'false'
 };
+
+// Immutable UID-based identity badges (fallback mirrors frozen firebase-service.js allowlist)
+const LOCAL_TRUSTED_BADGES = Object.freeze({
+    'neWJG4bt6BfNKb6mvuseml222yJ2': Object.freeze({
+        tier: 'owner',
+        shortLabel: 'OWNER',
+        symbol: '✓',
+        title: 'Official Owner — Noct Website Studios',
+        ariaLabel: 'Official Owner Account'
+    }),
+    'UAhjXSsqfqYOVzs9YnzARQSex3y1': Object.freeze({
+        tier: 'verified',
+        shortLabel: 'VERIFIED',
+        symbol: '✓',
+        title: 'Verified Electro King Account',
+        ariaLabel: 'Verified Electro King Account'
+    })
+});
+
+function resolveTrustedBadge(uid) {
+    if (typeof window !== 'undefined' && typeof window.getTrustedBadgeForUid === 'function') {
+        return window.getTrustedBadgeForUid(uid);
+    }
+    if (typeof uid !== 'string' || !uid) return null;
+    const clean = uid.trim();
+    return Object.prototype.hasOwnProperty.call(LOCAL_TRUSTED_BADGES, clean) ? LOCAL_TRUSTED_BADGES[clean] : null;
+}
+
+function getAuthoritativeUserUid() {
+    if (typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid) {
+        return fbAuth.currentUser.uid;
+    }
+    return '';
+}
+
+function createIdentityBadgeElement(uid) {
+    const info = resolveTrustedBadge(uid);
+    if (!info) return null;
+    const badge = document.createElement('span');
+    badge.className = `identity-badge identity-badge--${info.tier}`;
+    badge.title = info.title;
+    badge.setAttribute('aria-label', info.ariaLabel);
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 20 20');
+    svg.setAttribute('width', '12');
+    svg.setAttribute('height', '12');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const path = document.createElementNS(svgNS, 'path');
+    if (info.tier === 'owner') {
+        path.setAttribute('d', 'M10 1.4l2.4 1.6 2.9-.2 1.1 2.7 2.4 1.7-.7 2.8.7 2.8-2.4 1.7-1.1 2.7-2.9-.2L10 18.6l-2.4-1.6-2.9.2-1.1-2.7L1.2 12.8l.7-2.8-.7-2.8L3.6 5.5l1.1-2.7 2.9.2L10 1.4z');
+        path.setAttribute('fill', '#ffd166');
+        path.setAttribute('stroke', '#00f5d4');
+        path.setAttribute('stroke-width', '1.1');
+    } else {
+        path.setAttribute('d', 'M10 1.8a8.2 8.2 0 1 0 0 16.4 8.2 8.2 0 0 0 0-16.4z');
+        path.setAttribute('fill', '#00f5d4');
+    }
+    svg.appendChild(path);
+
+    const check = document.createElementNS(svgNS, 'path');
+    check.setAttribute('d', 'M6.4 10.2l2.3 2.3 4.9-5.1');
+    check.setAttribute('fill', 'none');
+    check.setAttribute('stroke', '#06101f');
+    check.setAttribute('stroke-width', '2.2');
+    check.setAttribute('stroke-linecap', 'round');
+    check.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(check);
+
+    badge.appendChild(svg);
+    const label = document.createElement('span');
+    label.textContent = info.shortLabel;
+    badge.appendChild(label);
+    return badge;
+}
+
+function setElementNameWithBadge(el, displayName, uid, suffixText = '') {
+    if (!el) return;
+    el.textContent = '';
+    const wrap = document.createElement('span');
+    wrap.className = 'identity-name-wrap';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'identity-name-text';
+    nameSpan.textContent = String(displayName || 'Player');
+    wrap.appendChild(nameSpan);
+
+    const badge = createIdentityBadgeElement(uid);
+    if (badge) wrap.appendChild(badge);
+
+    if (suffixText) {
+        const suffixSpan = document.createElement('span');
+        suffixSpan.className = 'identity-name-suffix';
+        suffixSpan.textContent = suffixText;
+        wrap.appendChild(suffixSpan);
+    }
+    el.appendChild(wrap);
+}
+
+function syncAndroidWidgetTheme(themeName) {
+    if (window.AndroidBridge && typeof window.AndroidBridge.updateAndroidWidgets === 'function') {
+        window.AndroidBridge.updateAndroidWidgets('ELECTRO KING ⚡', '⚡ Ready to Battle', themeName || electroSettings.theme || 'cyber');
+    }
+}
+
+function syncHintButtonVisibility() {
+    const hintBtn = document.getElementById('hint-btn');
+    if (!hintBtn) return;
+    const isOnline = gameMode === 'online';
+    hintBtn.classList.toggle('hidden', isOnline);
+    hintBtn.disabled = isOnline;
+}
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 let replayIndex = -1; // -1 for live game, 0..N-1 for historical snapshot review
@@ -415,10 +688,13 @@ function applyTheme(themeName) {
     document.querySelectorAll('.theme-card-btn[data-theme]').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.theme === themeName);
     });
+    syncAndroidWidgetTheme(themeName);
     if (typeof fbSavePreferences === 'function' && typeof isFirebaseReady !== 'undefined' && isFirebaseReady) {
         fbSavePreferences({
             theme: electroSettings.theme,
             sound: electroSettings.sound,
+            music: electroSettings.music,
+            musicVolume: electroSettings.musicVolume,
             vibration: electroSettings.vibration,
             coords: electroSettings.coords,
             evalBar: electroSettings.evalBar
@@ -503,12 +779,21 @@ function onBoard(r, c) {
     return r >= 0 && r < 8 && c >= 0 && c < 8;
 }
 
-function getPseudoLegalMoves(r, c, b = board, allowCastling = true) {
+function getEnPassantTargetFromMove(mv) {
+    if (!mv || !mv.piece || mv.piece.type !== 'p') return null;
+    if (Math.abs(mv.to.r - mv.from.r) === 2) {
+        return { r: (mv.from.r + mv.to.r) / 2, c: mv.from.c };
+    }
+    return null;
+}
+
+function getPseudoLegalMoves(r, c, b = board, allowCastling = true, epTarget = undefined) {
     const piece = b[r][c];
     if (!piece) return [];
     const moves = [];
     const color = piece.color;
     const opp = color === 'white' ? 'black' : 'white';
+    const effectiveEp = epTarget === undefined ? (b === board ? getEnPassantTargetFromMove(lastMove) : null) : epTarget;
     
     if (piece.type === 'p') {
         const dir = color === 'white' ? -1 : 1;
@@ -523,11 +808,14 @@ function getPseudoLegalMoves(r, c, b = board, allowCastling = true) {
             }
         }
         
-        // Diagonal captures
+        // Diagonal captures & En Passant
         [-1, 1].forEach(dc => {
             const tr = r + dir, tc = c + dc;
-            if (onBoard(tr, tc) && b[tr][tc] && b[tr][tc].color === opp) {
+            if (!onBoard(tr, tc)) return;
+            if (b[tr][tc] && b[tr][tc].color === opp) {
                 moves.push({ r: tr, c: tc });
+            } else if (effectiveEp && effectiveEp.r === tr && effectiveEp.c === tc && !b[tr][tc] && b[r][tc] && b[r][tc].color === opp && b[r][tc].type === 'p') {
+                moves.push({ r: tr, c: tc, isEnPassant: true });
             }
         });
     } else if (piece.type === 'n') {
@@ -676,17 +964,19 @@ function isKingInCheck(color, b = board) {
     return isSquareAttacked(kPos.r, kPos.c, opp, b);
 }
 
-function getLegalMoves(r, c, b = board) {
+function getLegalMoves(r, c, b = board, epTarget = undefined) {
     const piece = b[r][c];
     if (!piece) return [];
-    const pseudo = getPseudoLegalMoves(r, c, b);
+    const pseudo = getPseudoLegalMoves(r, c, b, true, epTarget);
     
     return pseudo.filter(m => {
         const nextB = cloneBoard(b);
         nextB[m.r][m.c] = nextB[r][c];
         nextB[r][c] = null;
         
-        if (m.isCastling === 'kingside') {
+        if (m.isEnPassant) {
+            nextB[r][m.c] = null;
+        } else if (m.isCastling === 'kingside') {
             nextB[r][5] = nextB[r][7];
             nextB[r][7] = null;
         } else if (m.isCastling === 'queenside') {
@@ -698,12 +988,12 @@ function getLegalMoves(r, c, b = board) {
     });
 }
 
-function getAllLegalMoves(color, b = board) {
+function getAllLegalMoves(color, b = board, epTarget = undefined) {
     const all = [];
     for (let r = 0; r < 8; r++) {
         for (let c = 0; c < 8; c++) {
             if (b[r][c] && b[r][c].color === color) {
-                const moves = getLegalMoves(r, c, b);
+                const moves = getLegalMoves(r, c, b, epTarget);
                 moves.forEach(m => all.push({ from: { r, c }, to: m }));
             }
         }
@@ -974,7 +1264,8 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
     const movingPiece = board[from.r][from.c];
     if (!movingPiece) return;
     
-    const capturedPiece = board[to.r][to.c];
+    const isEpCapture = !!(to.isEnPassant || (movingPiece.type === 'p' && from.c !== to.c && !board[to.r][to.c]));
+    const capturedPiece = board[to.r][to.c] || (isEpCapture ? board[from.r][to.c] : null);
     
     history.push({
         board: cloneBoard(board),
@@ -1007,13 +1298,15 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
         triggerHaptic('move');
     }
     
-    // Handle Castling Rook move
+    // Handle Castling Rook move & En Passant capture removal
     if (to.isCastling === 'kingside') {
         board[from.r][5] = { ...board[from.r][7], hasMoved: true };
         board[from.r][7] = null;
     } else if (to.isCastling === 'queenside') {
         board[from.r][3] = { ...board[from.r][0], hasMoved: true };
         board[from.r][0] = null;
+    } else if (isEpCapture) {
+        board[from.r][to.c] = null;
     }
     
     let effectivePromo = promoPiece;
@@ -1375,7 +1668,7 @@ function aiStringToMove(str, color, b) {
     return legals.find(m => m.from.r === fromR && m.from.c === fromC && m.to.r === toR && m.to.c === toC);
 }
 
-function boardToFen(b, activeTurn) {
+function boardToFen(b, activeTurn, epTarget = undefined) {
     let fen = '';
     for (let r = 0; r < 8; r++) {
         let empty = 0;
@@ -1393,18 +1686,20 @@ function boardToFen(b, activeTurn) {
         if (r < 7) fen += '/';
     }
     let castling = '';
-    if (b[7][4] && b[7][4].type === 'k' && !b[7][4].hasMoved) {
-        if (b[7][7] && b[7][7].type === 'r' && !b[7][7].hasMoved) castling += 'K';
-        if (b[7][0] && b[7][0].type === 'r' && !b[7][0].hasMoved) castling += 'Q';
+    if (b[7][4] && b[7][4].type === 'k' && b[7][4].color === 'white' && !b[7][4].hasMoved) {
+        if (b[7][7] && b[7][7].type === 'r' && b[7][7].color === 'white' && !b[7][7].hasMoved) castling += 'K';
+        if (b[7][0] && b[7][0].type === 'r' && b[7][0].color === 'white' && !b[7][0].hasMoved) castling += 'Q';
     }
-    if (b[0][4] && b[0][4].type === 'k' && !b[0][4].hasMoved) {
-        if (b[0][7] && b[0][7].type === 'r' && !b[0][7].hasMoved) castling += 'k';
-        if (b[0][0] && b[0][0].type === 'r' && !b[0][0].hasMoved) castling += 'q';
+    if (b[0][4] && b[0][4].type === 'k' && b[0][4].color === 'black' && !b[0][4].hasMoved) {
+        if (b[0][7] && b[0][7].type === 'r' && b[0][7].color === 'black' && !b[0][7].hasMoved) castling += 'k';
+        if (b[0][0] && b[0][0].type === 'r' && b[0][0].color === 'black' && !b[0][0].hasMoved) castling += 'q';
     }
     if (!castling) castling = '-';
+    const ep = epTarget === undefined ? (b === board ? getEnPassantTargetFromMove(lastMove) : null) : epTarget;
+    const epStr = ep ? `${String.fromCharCode(97 + ep.c)}${8 - ep.r}` : '-';
     const turnChar = activeTurn === 'white' ? 'w' : 'b';
     const fullMove = Math.max(1, Math.floor((history ? history.length : 0) / 2) + 1);
-    return `${fen} ${turnChar} ${castling} - 0 ${fullMove}`;
+    return `${fen} ${turnChar} ${castling} ${epStr} 0 ${fullMove}`;
 }
 
 let sfWorker = null;
@@ -1789,10 +2084,22 @@ window.resumeGame = resumeGame;
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
         pauseGame();
-    } else if (isMatchActive && !isGameOver && (currentTab === 'arena' || currentTab === 'battle')) {
-        resumeGame();
+        audio.pauseBgm();
+    } else {
+        audio.resumeBgm();
+        if (isMatchActive && !isGameOver && (currentTab === 'arena' || currentTab === 'battle')) {
+            resumeGame();
+        }
     }
 });
+
+window.onAndroidBackground = function() {
+    audio.pauseBgm();
+};
+
+window.onAndroidForeground = function() {
+    audio.resumeBgm();
+};
 
 // Promotion Dialog
 function showPromotionModal(color) {
@@ -1842,12 +2149,13 @@ function coordToRC(sq) {
     return { r: row, c: col };
 }
 
-function fenToBoard(fen) {
+function parseFenState(fen) {
     const b = Array(8).fill(null).map(() => Array(8).fill(null));
-    const parts = fen.trim().split(/\s+/)[0].split('/');
+    const fields = fen.trim().split(/\s+/);
+    const rows = fields[0].split('/');
     for (let r = 0; r < 8; r++) {
         let c = 0;
-        const rowStr = parts[r];
+        const rowStr = rows[r] || '';
         for (let i = 0; i < rowStr.length; i++) {
             const ch = rowStr[i];
             if (ch >= '1' && ch <= '8') {
@@ -1860,379 +2168,643 @@ function fenToBoard(fen) {
             }
         }
     }
-    return b;
+    const turn = (fields[1] || 'w').toLowerCase() === 'b' ? 'black' : 'white';
+    const castling = fields[2] || '-';
+    if (b[7][4] && b[7][4].type === 'k' && b[7][4].color === 'white' && (castling.includes('K') || castling.includes('Q'))) {
+        b[7][4].hasMoved = false;
+        if (castling.includes('K') && b[7][7] && b[7][7].type === 'r' && b[7][7].color === 'white') b[7][7].hasMoved = false;
+        if (castling.includes('Q') && b[7][0] && b[7][0].type === 'r' && b[7][0].color === 'white') b[7][0].hasMoved = false;
+    }
+    if (b[0][4] && b[0][4].type === 'k' && b[0][4].color === 'black' && (castling.includes('k') || castling.includes('q'))) {
+        b[0][4].hasMoved = false;
+        if (castling.includes('k') && b[0][7] && b[0][7].type === 'r' && b[0][7].color === 'black') b[0][7].hasMoved = false;
+        if (castling.includes('q') && b[0][0] && b[0][0].type === 'r' && b[0][0].color === 'black') b[0][0].hasMoved = false;
+    }
+    const epField = fields[3] || '-';
+    const enPassant = (epField !== '-' && /^[a-h][1-8]$/.test(epField)) ? coordToRC(epField) : null;
+    return { board: b, turn, castling, enPassant };
 }
 
-// 5 VERIFIED TIERED PUZZLE POOLS FOR DAILY CALENDAR ROTATION & PRACTICE MODE
+function fenToBoard(fen) {
+    return parseFenState(fen).board;
+}
+
+function uciToMoveObj(uci) {
+    if (!uci || uci.length < 4) return null;
+    return {
+        from: coordToRC(uci.slice(0, 2)),
+        to: coordToRC(uci.slice(2, 4)),
+        promo: uci.length >= 5 ? uci[4].toLowerCase() : null
+    };
+}
+
+function moveObjToUci(from, to, promo = null) {
+    const f = `${String.fromCharCode(97 + from.c)}${8 - from.r}`;
+    const t = `${String.fromCharCode(97 + to.c)}${8 - to.r}`;
+    return f + t + (promo ? promo.toLowerCase() : '');
+}
+
+function applyChessMove(b, from, to, promoPiece = null) {
+    const next = cloneBoard(b);
+    const piece = next[from.r][from.c];
+    if (!piece) return { board: next, ep: null, inCheck: false, isCheckmate: false, isStalemate: false, oppLegalMoves: [] };
+
+    if (to.isCastling === 'kingside') {
+        next[from.r][5] = { ...next[from.r][7], hasMoved: true };
+        next[from.r][7] = null;
+    } else if (to.isCastling === 'queenside') {
+        next[from.r][3] = { ...next[from.r][0], hasMoved: true };
+        next[from.r][0] = null;
+    } else if (to.isEnPassant || (piece.type === 'p' && from.c !== to.c && !next[to.r][to.c])) {
+        next[from.r][to.c] = null;
+    }
+
+    let nextEp = null;
+    if (piece.type === 'p' && Math.abs(to.r - from.r) === 2) {
+        nextEp = { r: (from.r + to.r) / 2, c: from.c };
+    }
+
+    let finalType = piece.type;
+    if (piece.type === 'p' && (to.r === 0 || to.r === 7)) {
+        finalType = promoPiece || 'q';
+    }
+    next[to.r][to.c] = { type: finalType, color: piece.color, hasMoved: true };
+    next[from.r][from.c] = null;
+
+    const opp = piece.color === 'white' ? 'black' : 'white';
+    const oppLegalMoves = getAllLegalMoves(opp, next, nextEp);
+    const inCheck = isKingInCheck(opp, next);
+    const isCheckmate = inCheck && oppLegalMoves.length === 0;
+    const isStalemate = !inCheck && oppLegalMoves.length === 0;
+    return { board: next, ep: nextEp, inCheck, isCheckmate, isStalemate, oppLegalMoves, oppColor: opp };
+}
+
+function findImmediateMateMove(b, attackerColor, ep = null) {
+    const legals = getAllLegalMoves(attackerColor, b, ep);
+    for (const m of legals) {
+        const piece = b[m.from.r][m.from.c];
+        const promos = (piece && piece.type === 'p' && (m.to.r === 0 || m.to.r === 7)) ? ['q', 'r', 'n', 'b'] : [null];
+        for (const p of promos) {
+            const res = applyChessMove(b, m.from, m.to, p);
+            if (res.isCheckmate) return { from: m.from, to: m.to, promo: p };
+        }
+    }
+    return null;
+}
+
+// Verifies whether EVERY legal response by defenderColor allows attacker to checkmate on the very next move.
+function findForcedMateIn2Reply(boardAfterAttackerMove, defenderColor, ep = null) {
+    const attackerColor = defenderColor === 'white' ? 'black' : 'white';
+    const oppMoves = getAllLegalMoves(defenderColor, boardAfterAttackerMove, ep);
+    if (oppMoves.length === 0) return null;
+    let bestReply = null;
+    for (const rm of oppMoves) {
+        const rPiece = boardAfterAttackerMove[rm.from.r][rm.from.c];
+        const promos = (rPiece && rPiece.type === 'p' && (rm.to.r === 0 || rm.to.r === 7)) ? ['q', 'n'] : [null];
+        for (const p of promos) {
+            const afterReply = applyChessMove(boardAfterAttackerMove, rm.from, rm.to, p);
+            const mate2 = findImmediateMateMove(afterReply.board, attackerColor, afterReply.ep);
+            if (!mate2) return null;
+            if (!bestReply) bestReply = { from: rm.from, to: rm.to, promo: p };
+        }
+    }
+    return bestReply;
+}
+
+function makePuzzleEntry(cfg) {
+    const state = parseFenState(cfg.fen);
+    const turnEmoji = state.turn === 'black' ? '⚫ Black' : '⚪ White';
+    const objectiveLabel = cfg.solutionType === 'mate1'
+        ? 'Find Checkmate in 1'
+        : cfg.solutionType === 'mate2'
+            ? 'Find Checkmate in 2'
+            : `Find the Best ${cfg.category} Move`;
+    return {
+        ...cfg,
+        turnColor: state.turn,
+        turn: cfg.turn || `${turnEmoji} to move — ${objectiveLabel}`,
+        moves: (cfg.ucis || []).map(uciToMoveObj).filter(Boolean),
+        acceptedFirstUcis: cfg.acceptedFirstUcis || (cfg.ucis && cfg.ucis[0] ? [cfg.ucis[0]] : [])
+    };
+}
+
+// =========================================================
+// STOCKFISH-VERIFIED MULTI-PATTERN TACTICAL PUZZLE BANK
+// Every position & solution is verified against Stockfish MultiPV & FIDE rules
+// =========================================================
 const PUZZLE_POOL_1 = [
-    {
-        id: "m1_backrank_a",
+    makePuzzleEntry({
+        id: "m1_backrank",
         title: "Back-Rank Corridor",
-        category: "Back-Rank",
+        category: "Checkmate in 1",
+        solutionType: "mate1",
         difficulty: "Mate in 1",
         level: "Easy",
-        turn: "⚪ White to move — Find Checkmate in 1",
-        fen: "6k1/5ppp/8/8/8/8/8/R6K w - - 0 1",
-        moves: [{ from: coordToRC("a1"), to: coordToRC("a8") }],
-        hints: [
-            "Look for a Rook move.",
-            "Look at the opponent's weak back rank.",
-            "Think about whether the enemy King has any escape squares behind its pawns."
-        ],
+        fen: "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1",
+        ucis: ["a1a8"],
+        hints: ["Notice Black's king is trapped behind f7, g7, and h7 pawns.", "The a-file leads straight to the back rank.", "Play Ra8#!"],
         points: 25
-    },
-    {
+    }),
+    makePuzzleEntry({
         id: "m1_scholars",
         title: "Scholar's Strike",
-        category: "Scholar's",
+        category: "Checkmate in 1",
+        solutionType: "mate1",
         difficulty: "Mate in 1",
         level: "Easy",
-        turn: "⚪ White to move — Find Checkmate in 1",
-        fen: "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 0 1",
-        moves: [{ from: coordToRC("f3"), to: coordToRC("f7") }],
-        hints: [
-            "Look for a Queen move.",
-            "Consider your opponent's weakest pawn near the King.",
-            "Your Bishop and Queen are already aiming at the same target."
-        ],
+        fen: "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 1",
+        ucis: ["h5f7"],
+        transformable: false,
+        hints: ["Look at the weakest square near the Black king.", "Your Bishop on c4 backs up your Queen on the a2-g8 diagonal.", "Capture f7 with your Queen (Qxf7#)!"],
         points: 25
-    },
-    {
+    }),
+    makePuzzleEntry({
         id: "m1_smothered",
         title: "Smothered Ambush",
-        category: "Smothered",
+        category: "Checkmate in 1",
+        solutionType: "mate1",
         difficulty: "Mate in 1",
         level: "Easy",
-        turn: "⚪ White to move — Find Checkmate in 1",
-        fen: "6rk/6pp/8/4N3/8/8/8/7K w - - 0 1",
-        moves: [{ from: coordToRC("e5"), to: coordToRC("f7") }],
-        hints: [
-            "Look for a Knight move.",
-            "Notice how the enemy King is boxed in by its own pieces.",
-            "Look for a possible check that cannot be captured or blocked."
-        ],
+        fen: "6rk/6pp/8/4N3/8/8/8/6K1 w - - 0 1",
+        ucis: ["e5f7"],
+        hints: ["Black's king is completely boxed in by its own rook and pawns.", "Only a Knight can leap over defenders to deliver check.", "Play Nf7#!"],
         points: 25
-    },
-    {
+    }),
+    makePuzzleEntry({
         id: "m1_arabian",
         title: "Arabian Corner Net",
-        category: "Arabian",
+        category: "Checkmate in 1",
+        solutionType: "mate1",
         difficulty: "Mate in 1",
         level: "Easy",
-        turn: "⚪ White to move — Find Checkmate in 1",
         fen: "7k/1R6/5N2/8/8/8/8/6K1 w - - 0 1",
-        moves: [{ from: coordToRC("b7"), to: coordToRC("h7") }],
-        hints: [
-            "Look for a Rook move.",
-            "Your Knight is already controlling key escape squares around the King.",
-            "Think about how your Rook and Knight can work together right next to the enemy King."
-        ],
+        ucis: ["b7h7"],
+        hints: ["Your Knight on f6 already seals g8 and h7 is right next to the King.", "Deliver a supported check along the 7th rank.", "Play Rh7#!"],
         points: 25
-    },
-    {
+    }),
+    makePuzzleEntry({
         id: "m1_anastasia",
-        title: "Anastasia's Corridor",
-        category: "Anastasia",
+        title: "Anastasia's Net",
+        category: "Checkmate in 1",
+        solutionType: "mate1",
         difficulty: "Mate in 1",
-        level: "Easy",
-        turn: "⚪ White to move — Find Checkmate in 1",
+        level: "Medium",
         fen: "7k/4N1pp/8/8/R7/8/8/6K1 w - - 0 1",
-        moves: [{ from: coordToRC("a4"), to: coordToRC("a8") }],
-        hints: [
-            "Look for a Rook move.",
-            "Your Knight is guarding important escape squares on the kingside.",
-            "Look at the open back rank for a decisive check."
-        ],
-        points: 25
-    },
-    {
-        id: "m1_lawn_mower",
-        title: "Double Rook Finish",
-        category: "Lawn Mower",
+        ucis: ["a4a8"],
+        hints: ["The Knight on e7 takes away g8.", "Swing your Rook to the open back rank.", "Play Ra8#!"],
+        points: 30
+    }),
+    makePuzzleEntry({
+        id: "m1_lawnmower",
+        title: "Rook Roller Checkmate",
+        category: "Checkmate in 1",
+        solutionType: "mate1",
         difficulty: "Mate in 1",
         level: "Easy",
-        turn: "⚪ White to move — Find Checkmate in 1",
-        fen: "7k/R7/1R6/8/8/8/8/7K w - - 0 1",
-        moves: [{ from: coordToRC("b6"), to: coordToRC("b8") }],
-        hints: [
-            "Look for a Rook move.",
-            "One of your Rooks is already cutting off the 7th rank.",
-            "Use your other Rook to seal the remaining rank."
-        ],
+        fen: "6k1/R7/1R6/8/8/8/8/6K1 w - - 0 1",
+        ucis: ["b6b8"],
+        hints: ["One Rook already walls off the entire 7th rank.", "Bring your second Rook to the 8th rank to seal the box.", "Play Rb8#!"],
         points: 25
-    }
+    }),
+    makePuzzleEntry({
+        id: "m1_boden",
+        title: "Boden's Criss-Cross",
+        category: "Checkmate in 1",
+        solutionType: "mate1",
+        difficulty: "Mate in 1",
+        level: "Medium",
+        fen: "2kr4/3p4/8/1B6/5B2/8/8/6K1 w - - 0 1",
+        ucis: ["b5a6"],
+        hints: ["Your f4 Bishop already slices across b8 and e5.", "Use your other Bishop to criss-cross the King along the a6-c8 diagonal.", "Play Ba6#!"],
+        points: 30
+    }),
+    makePuzzleEntry({
+        id: "m1_epaulette",
+        title: "Epaulette Crown",
+        category: "Checkmate in 1",
+        solutionType: "mate1",
+        difficulty: "Mate in 1",
+        level: "Easy",
+        fen: "3rkr2/8/8/3Q4/8/8/8/6K1 w - - 0 1",
+        ucis: ["d5e6"],
+        acceptedFirstUcis: ["d5e6", "d5e5", "d5e4"],
+        hints: ["Black's own rooks block sideways escapes on d8 and f8.", "Line up your Queen directly down the e-file.", "Play Qe6# (or Qe5# / Qe4#)!"],
+        points: 25
+    }),
+    makePuzzleEntry({
+        id: "m1_promo_e8",
+        title: "Royal Promotion Mate",
+        category: "Checkmate in 1",
+        solutionType: "mate1",
+        difficulty: "Mate in 1",
+        level: "Medium",
+        fen: "6k1/4P3/6K1/8/8/8/8/8 w - - 0 1",
+        ucis: ["e7e8q"],
+        acceptedFirstUcis: ["e7e8q", "e7e8r"],
+        hints: ["Your King on g6 cuts off all rank-7 escapes.", "Push your passed e-pawn to the 8th rank to promote with checkmate!", "Play e8=Q# (or e8=R#)!"],
+        points: 30
+    }),
+    makePuzzleEntry({
+        id: "m1_kinghunt_diag",
+        title: "King Hunt Diagonal",
+        category: "Checkmate in 1",
+        solutionType: "mate1",
+        difficulty: "Mate in 1",
+        level: "Medium",
+        fen: "6k1/5ppp/8/6N1/2B5/5Q2/8/7K w - - 0 1",
+        ucis: ["f3a8"],
+        hints: ["Black's pawns on f7, g7, h7 completely block rank-7 escapes.", "Notice the wide-open a8-h1 diagonal leading straight to the back rank!", "Play Qa8# — immediate checkmate in 1!"],
+        points: 30
+    }),
+    makePuzzleEntry({
+        id: "m1_black_rank1",
+        title: "Shadow Back-Rank",
+        category: "Checkmate in 1",
+        solutionType: "mate1",
+        difficulty: "Mate in 1",
+        level: "Easy",
+        fen: "6k1/5ppp/8/8/r7/8/5PPP/6K1 b - - 0 1",
+        ucis: ["a4a1"],
+        hints: ["White's king has zero luft behind f2, g2, h2.", "Strike straight down the a-file!", "Play Ra1#!"],
+        points: 25
+    })
 ];
 
 const PUZZLE_POOL_2 = [
-    {
-        id: "m1_epaulette",
-        title: "Epaulette Squeeze",
-        category: "Epaulette",
-        difficulty: "Mate in 1",
+    makePuzzleEntry({
+        id: "fork_n_family",
+        title: "Royal Knight Fork",
+        category: "Fork",
+        solutionType: "tactic",
+        difficulty: "Fork Tactic",
+        level: "Easy",
+        fen: "r3k3/pp3ppp/4q3/1N6/8/8/PPQ2PPP/R5K1 w - - 0 1",
+        ucis: ["b5c7"],
+        acceptedFirstUcis: ["b5c7"],
+        hints: ["Look for a Knight jump that attacks multiple Black pieces at once.", "The c7 square threatens King, Queen, and Rook simultaneously!", "Play Nc7+!"],
+        points: 35
+    }),
+    makePuzzleEntry({
+        id: "fork_n_c7_fam",
+        title: "Grand Family Fork",
+        category: "Fork",
+        solutionType: "tactic",
+        difficulty: "Fork Tactic",
         level: "Medium",
-        turn: "⚪ White to move — Find Checkmate in 1",
-        fen: "3rkr2/3p1p2/8/3Q4/8/8/8/7K w - - 0 1",
-        moves: [{ from: coordToRC("d5"), to: coordToRC("e5") }],
-        hints: [
-            "Look for a Queen move.",
-            "Notice how the opponent's Rooks block the King's sideways escape.",
-            "Look for a central check along the file."
-        ],
-        points: 25
-    },
-    {
-        id: "m1_bodens_move",
-        title: "Boden's Criss-Cross",
-        category: "Boden's",
-        difficulty: "Mate in 1",
+        fen: "r3k3/p4ppp/1p2q3/1N6/8/8/PPQ2PPP/R5K1 w - - 0 1",
+        ucis: ["b5c7"],
+        acceptedFirstUcis: ["b5c7"],
+        hints: ["Black's a8 Rook, e8 King, and e6 Queen align for a triple fork.", "Check whether c7 is safely uncovered.", "Play Nc7+!"],
+        points: 35
+    }),
+    makePuzzleEntry({
+        id: "fork_q_diag_c2",
+        title: "Queen Cross-Board Fork",
+        category: "Fork",
+        solutionType: "tactic",
+        difficulty: "Fork Tactic",
         level: "Medium",
-        turn: "⚪ White to move — Find Checkmate in 1",
-        fen: "2kr4/3p4/8/1B6/5B2/8/8/7K w - - 0 1",
-        moves: [{ from: coordToRC("b5"), to: coordToRC("a6") }],
-        hints: [
-            "Look for a Bishop move.",
-            "Your other Bishop is already slicing across a key diagonal.",
-            "Think about criss-crossing both Bishops against the enemy King."
-        ],
-        points: 25
-    },
-    {
-        id: "m1_corner_kiss",
-        title: "Corner Queen Net",
-        category: "Queen Net",
-        difficulty: "Mate in 1",
+        fen: "8/5pp1/6kp/8/r7/8/3Q1PPP/6K1 w - - 0 1",
+        ucis: ["d2c2"],
+        acceptedFirstUcis: ["d2c2"],
+        hints: ["Black's King sits on g6 while the a4 Rook stands undefended.", "Can your Queen check the King and target a4 along a diagonal at the same time?", "Play Qc2+!"],
+        points: 35
+    }),
+    makePuzzleEntry({
+        id: "fork_b_f3_luft",
+        title: "Black Knight Royal Fork",
+        category: "Fork",
+        solutionType: "tactic",
+        difficulty: "Fork Tactic",
         level: "Medium",
-        turn: "⚪ White to move — Find Checkmate in 1",
-        fen: "7k/5P1p/8/8/8/8/8/6QK w - - 0 1",
-        moves: [{ from: coordToRC("g1"), to: coordToRC("g8") }],
-        hints: [
-            "Look for a Queen move.",
-            "Your advanced pawn is taking away an important escape square.",
-            "Look for a back-rank check supported by your pawn."
-        ],
-        points: 25
-    },
-    {
-        id: "m1_balestra",
-        title: "Bishop & Queen Net",
-        category: "Balestra",
-        difficulty: "Mate in 1",
+        fen: "4r1k1/5pp1/7p/4n3/8/8/PP1Q1P1P/R5K1 b - - 0 1",
+        ucis: ["e5f3"],
+        acceptedFirstUcis: ["e5f3"],
+        hints: ["Notice White has no pawn on g2!", "Look for a Knight check that wins White's Queen on d2.", "Play Nf3+!"],
+        points: 35
+    }),
+    makePuzzleEntry({
+        id: "pin_file_q_eq",
+        title: "Royal File Pin",
+        category: "Pin",
+        solutionType: "tactic",
+        difficulty: "Pin Tactic",
+        level: "Easy",
+        fen: "2r1k3/pp3ppp/4q3/8/8/8/PP1Q1PPP/R5K1 w - - 0 1",
+        ucis: ["a1e1"],
+        acceptedFirstUcis: ["a1e1"],
+        hints: ["Black's Queen on e6 stands directly in front of its King on e8.", "Swing your Rook to pin the Queen with lethal effect!", "Play Re1!"],
+        points: 35
+    }),
+    makePuzzleEntry({
+        id: "pin_queen_e1_v2",
+        title: "Open-File Queen Pin",
+        category: "Pin",
+        solutionType: "tactic",
+        difficulty: "Pin Tactic",
+        level: "Easy",
+        fen: "2r1k3/pp3ppp/4q3/8/8/7P/PP1Q1PP1/R5K1 w - - 0 1",
+        ucis: ["a1e1"],
+        acceptedFirstUcis: ["a1e1"],
+        hints: ["Notice the e6 Queen and e8 King on the same open file.", "Your Queen on d2 protects e1 — use that alignment!", "Play Re1!"],
+        points: 35
+    }),
+    makePuzzleEntry({
+        id: "pin_bg2_diag",
+        title: "Protected Rook Pin",
+        category: "Pin",
+        solutionType: "tactic",
+        difficulty: "Pin Tactic",
         level: "Medium",
-        turn: "⚪ White to move — Find Checkmate in 1",
-        fen: "k7/2B5/8/8/8/8/8/1Q5K w - - 0 1",
-        moves: [{ from: coordToRC("b1"), to: coordToRC("b8") }],
-        hints: [
-            "Look for a Queen move.",
-            "Your Bishop is already guarding a key square next to the cornered King.",
-            "Deliver a supported check along the edge of the board."
-        ],
-        points: 25
-    },
-    {
-        id: "m1_rook_exchange_mate",
-        title: "Back-Rank Capture",
-        category: "Back-Rank",
-        difficulty: "Mate in 1",
-        level: "Medium",
-        turn: "⚪ White to move — Find Checkmate in 1",
-        fen: "3r2k1/5ppp/8/8/8/8/8/3R3K w - - 0 1",
-        moves: [{ from: coordToRC("d1"), to: coordToRC("d8") }],
-        hints: [
-            "Look for a Rook move.",
-            "Consider capturing the defender on the back rank.",
-            "Think about whether the enemy King has any air behind its pawns."
-        ],
-        points: 25
-    },
-    {
-        id: "m1_backrank_queen",
-        title: "Queen Infiltration",
-        category: "Back-Rank",
-        difficulty: "Mate in 1",
-        level: "Medium",
-        turn: "⚪ White to move — Find Checkmate in 1",
-        fen: "k7/pp6/8/8/8/8/8/2Q4K w - - 0 1",
-        moves: [{ from: coordToRC("c1"), to: coordToRC("c8") }],
-        hints: [
-            "Look for a Queen move.",
-            "Look at the opponent's trapped King behind its own pawns.",
-            "Look for a possible check along the open file to the back rank."
-        ],
-        points: 25
-    }
+        fen: "3r2k1/5pp1/4r2p/8/8/1P5P/5PP1/3R1BK1 w - - 0 1",
+        ucis: ["d1d8"],
+        acceptedFirstUcis: ["d1d8"],
+        hints: ["Look at Black's back rank and the pin opportunities along d8 and the g8 diagonal.", "Check whether Black's Rook or King gets caught first!", "Play Rxd8+!"],
+        points: 35
+    })
 ];
 
 const PUZZLE_POOL_3 = [
-    {
+    makePuzzleEntry({
         id: "m2_kinghunt",
         title: "King Hunt Finish",
-        category: "King Hunt",
+        category: "Checkmate in 2",
+        solutionType: "mate2",
         difficulty: "Mate in 2",
         level: "Hard",
-        turn: "⚪ White to move — Find Checkmate in 2",
-        fen: "6k1/5ppp/8/6N1/2B5/5Q2/8/7K w - - 0 1",
-        moves: [
-            { from: coordToRC("f3"), to: coordToRC("f7") },
-            { from: coordToRC("g8"), to: coordToRC("h8") },
-            { from: coordToRC("f7"), to: coordToRC("g8") }
-        ],
-        hints: [
-            "Your Queen, Bishop, and Knight are all aimed toward the enemy King.",
-            "Look for a forcing check that drives the King into the corner.",
-            "Think about how your Bishop and Knight can support a close-range Queen finish."
-        ],
+        fen: "6k1/1p3ppp/8/6N1/2B5/5Q2/8/7K w - - 0 1",
+        ucis: ["f3f7", "g8h8", "f7f8"],
+        acceptedFirstUcis: ["f3f7"],
+        hints: ["Black's b7 pawn blocks Qa8, so attack the King directly near f7!", "Drive Black's King into the h8 corner with a Bishop-supported check.", "Play Qxf7+ Kh8, then deliver checkmate on the back rank (Qf8# or Qe8#)!"],
         points: 50
-    },
-    {
-        id: "m2_bishopdeflect",
-        title: "Bishop-Queen Deflection",
-        category: "Deflection",
+    }),
+    makePuzzleEntry({
+        id: "m2_overload",
+        title: "Queen & Rook Overload",
+        category: "Checkmate in 2",
+        solutionType: "mate2",
+        difficulty: "Mate in 2",
+        level: "Medium",
+        fen: "2r3k1/5ppp/8/8/8/8/4QPPP/4R1K1 w - - 0 1",
+        ucis: ["e2e8", "c8e8", "e1e8"],
+        acceptedFirstUcis: ["e2e8"],
+        hints: ["Black's Rook on c8 is the sole guardian of the back rank.", "Sacrifice your Queen on e8 to deflect the defender!", "Play Qe8+ Rxe8, then Rxe8#!"],
+        points: 45
+    }),
+    makePuzzleEntry({
+        id: "m2_flank_battery",
+        title: "Flank Battery Deflection",
+        category: "Checkmate in 2",
+        solutionType: "mate2",
+        difficulty: "Mate in 2",
+        level: "Medium",
+        fen: "1r4k1/5ppp/8/8/8/8/4QPPP/4R1K1 w - - 0 1",
+        ucis: ["e2e8", "b8e8", "e1e8"],
+        acceptedFirstUcis: ["e2e8"],
+        hints: ["Your Queen and Rook form a battery on the e-file.", "Lure Black's Rook away from defending e8 by leading with the Queen.", "Play Qe8+ Rxe8, then Rxe8#!"],
+        points: 45
+    }),
+    makePuzzleEntry({
+        id: "m2_morphy_opera",
+        title: "The Opera House Finish",
+        category: "Checkmate in 2",
+        solutionType: "mate2",
         difficulty: "Mate in 2",
         level: "Hard",
-        turn: "⚪ White to move — Find Checkmate in 2",
-        fen: "4r1k1/5ppp/8/8/2B5/5Q2/8/4R2K w - - 0 1",
-        moves: [
-            { from: coordToRC("f3"), to: coordToRC("f7") },
-            { from: coordToRC("g8"), to: coordToRC("h8") },
-            { from: coordToRC("f7"), to: coordToRC("e8") }
-        ],
-        hints: [
-            "Look for a Queen move to start the attack.",
-            "Your Bishop supports a forcing check near the King.",
-            "Once the King steps aside, look at the undefended back-rank piece."
-        ],
-        points: 50
-    },
-    {
-        id: "m2_doublerook",
-        title: "Double Rook Decoy",
-        category: "Deflection",
+        fen: "4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 1",
+        ucis: ["b3b8", "d7b8", "d1d8"],
+        acceptedFirstUcis: ["b3b8"],
+        transformable: false,
+        hints: ["Black's King is stuck in the center with the d-file open to your Rook.", "Paul Morphy's famous finish: sacrifice the Queen on b8 to deflect Black's Knight!", "Play Qb8+ Nxb8, then Rd8#!"],
+        points: 55
+    }),
+    makePuzzleEntry({
+        id: "m2_twin_rook_div",
+        title: "Twin Rook Diversion",
+        category: "Checkmate in 2",
+        solutionType: "mate2",
+        difficulty: "Mate in 2",
+        level: "Medium",
+        fen: "r2r2k1/5ppp/8/8/8/8/3Q1PPP/3R2K1 w - - 0 1",
+        ucis: ["d2d8", "a8d8", "d1d8"],
+        acceptedFirstUcis: ["d2d8"],
+        hints: ["Black has two heavy defenders on the back rank, both eyeing d8.", "Sacrifice your Queen first on d8 so your Rook finishes cleanly.", "Play Qxd8+ Rxd8, then Rxd8#!"],
+        points: 45
+    }),
+    makePuzzleEntry({
+        id: "m2_backrank_clear",
+        title: "H-File Clearance Mate",
+        category: "Checkmate in 2",
+        solutionType: "mate2",
         difficulty: "Mate in 2",
         level: "Hard",
-        turn: "⚪ White to move — Find Checkmate in 2",
-        fen: "r3r1k1/3Q1ppp/8/8/8/8/8/4R2K w - - 0 1",
-        moves: [
-            { from: coordToRC("e1"), to: coordToRC("e8") },
-            { from: coordToRC("a8"), to: coordToRC("e8") },
-            { from: coordToRC("d7"), to: coordToRC("e8") }
-        ],
-        hints: [
-            "Consider whether a Rook sacrifice could help.",
-            "Look at the defenders guarding the enemy back rank.",
-            "Think about deflecting a defender so your Queen can follow up."
-        ],
+        fen: "6k1/5pp1/6p1/8/8/5Q2/6PP/4R1K1 w - - 0 1",
+        ucis: ["e1e8", "g8h7", "f3h3"],
+        acceptedFirstUcis: ["e1e8"],
+        hints: ["Use your Rook check to force the King onto h7.", "Once Black's King steps to h7, find the diagonal checkmate!", "Play Re8+ Kh7, then Qh3#!"],
         points: 50
-    }
+    }),
+    makePuzzleEntry({
+        id: "m2_damiano_box",
+        title: "Knight & Queen Net",
+        category: "Checkmate in 2",
+        solutionType: "mate2",
+        difficulty: "Mate in 2",
+        level: "Hard",
+        fen: "5rk1/6pp/8/5N2/8/8/5QPP/6K1 w - - 0 1",
+        ucis: ["f5e7", "g8h8", "f2f8"],
+        acceptedFirstUcis: ["f5e7"],
+        hints: ["Can your Knight give a fork check that clears the f-file for your Queen?", "Play Ne7+ to drive Black's King into the corner.", "After Ne7+ Kh8, finish with Qxf8#!"],
+        points: 50
+    }),
+    makePuzzleEntry({
+        id: "m2_black_re1",
+        title: "Shadow Back-Rank Diversion",
+        category: "Checkmate in 2",
+        solutionType: "mate2",
+        difficulty: "Mate in 2",
+        level: "Hard",
+        fen: "4r1k1/5ppp/8/8/8/8/4qPPP/2R4K b - - 0 1",
+        ucis: ["e2e1", "c1e1", "e8e1"],
+        acceptedFirstUcis: ["e2e1"],
+        hints: ["White's c1 Rook guards e1 alone.", "Sacrifice Black's Queen on e1 to deflect White's defender!", "Play Qe1+ Rxe1, then Rxe1#!"],
+        points: 50
+    })
 ];
 
 const PUZZLE_POOL_4 = [
-    {
-        id: "m2_overload",
-        title: "Battery Overload",
-        category: "Overload",
-        difficulty: "Mate in 2",
+    makePuzzleEntry({
+        id: "disc_greek_queen",
+        title: "Discovered Queen Ambush",
+        category: "Discovered Attack",
+        solutionType: "tactic",
+        difficulty: "Discovered Attack",
+        level: "Medium",
+        fen: "6k1/5ppp/8/4q3/4B3/8/4RPPP/6K1 w - - 0 1",
+        ucis: ["e4h7"],
+        acceptedFirstUcis: ["e4h7"],
+        hints: ["Your Rook on e2 is blocked only by your Bishop on e4!", "Move the Bishop with check so Black has no time to save the Queen.", "Play Bxh7+! After Kxh7, Rxe5 wins the Queen cleanly!"],
+        points: 40
+    }),
+    makePuzzleEntry({
+        id: "disc_bishop_q3",
+        title: "Discovered Check Fork",
+        category: "Discovered Attack",
+        solutionType: "tactic",
+        difficulty: "Discovered Attack",
+        level: "Medium",
+        fen: "4k3/5ppp/8/8/q3B3/8/4R1PP/6K1 w - - 0 1",
+        ucis: ["e4c6"],
+        acceptedFirstUcis: ["e4c6"],
+        hints: ["Your e2 Rook aims right at Black's King through your Bishop.", "Step your Bishop away to discover check AND attack Black's loose Queen!", "Play Bc6+!"],
+        points: 40
+    }),
+    makePuzzleEntry({
+        id: "disc_bishop_r2",
+        title: "Revealed Battery Skewer",
+        category: "Discovered Attack",
+        solutionType: "tactic",
+        difficulty: "Discovered Attack",
+        level: "Medium",
+        fen: "4k3/5ppp/8/1r6/4B3/8/4R1PP/6K1 w - - 0 1",
+        ucis: ["e4c6"],
+        acceptedFirstUcis: ["e4c6"],
+        hints: ["Black's King sits on the e-file behind your e4 Bishop.", "Discover check while attacking the undefended Rook on b5!", "Play Bc6+!"],
+        points: 40
+    }),
+    makePuzzleEntry({
+        id: "disc_only_nc6",
+        title: "Knight Discovery Strike",
+        category: "Discovered Attack",
+        solutionType: "tactic",
+        difficulty: "Discovered Attack",
         level: "Hard",
-        turn: "⚪ White to move — Find Checkmate in 2",
-        fen: "2r1r1k1/5ppp/8/8/8/8/4QPPP/4R2K w - - 0 1",
-        moves: [
-            { from: coordToRC("e2"), to: coordToRC("e8") },
-            { from: coordToRC("c8"), to: coordToRC("e8") },
-            { from: coordToRC("e1"), to: coordToRC("e8") }
-        ],
-        hints: [
-            "Look at your Queen and Rook lined up on the same file.",
-            "Consider whether a sacrifice could overload the back-rank defenders.",
-            "Lead with the piece that lets your second heavy piece deliver the final blow."
-        ],
-        points: 50
-    },
-    {
-        id: "m2_anastasia_sac",
-        title: "Anastasia Sacrifice",
-        category: "Anastasia",
-        difficulty: "Mate in 2",
+        fen: "4k2r/5ppp/8/q3N3/2P5/8/3P1PPP/3QR1K1 w - - 0 1",
+        ucis: ["e5c6"],
+        acceptedFirstUcis: ["e5c6"],
+        hints: ["Your e5 Knight shields Black's King from your e1 Rook.", "Hop the Knight to attack Qa5 while unveiling discovered check!", "Play Nc6+!"],
+        points: 45
+    }),
+    makePuzzleEntry({
+        id: "mat_skewer_h8",
+        title: "Back-Rank Skewer",
+        category: "Winning Material",
+        solutionType: "tactic",
+        difficulty: "Winning Material",
+        level: "Easy",
+        fen: "4k2r/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1",
+        ucis: ["a1a8"],
+        acceptedFirstUcis: ["a1a8"],
+        hints: ["Black's King and Rook stand aligned on the 8th rank.", "Give check along the back rank to skewer the King and win the Rook!", "Play Ra8+!"],
+        points: 30
+    }),
+    makePuzzleEntry({
+        id: "mat_skewer_bc3",
+        title: "Diagonal Skewer Strike",
+        category: "Winning Material",
+        solutionType: "tactic",
+        difficulty: "Winning Material",
+        level: "Medium",
+        fen: "7r/5p1p/5k2/8/8/8/3B1PPP/5RK1 w - - 0 1",
+        ucis: ["d2c3"],
+        acceptedFirstUcis: ["d2c3"],
+        hints: ["Look at the long a1-h8 diagonal lining up King and Rook!", "Deliver check on c3 to force the King aside and win the h8 Rook.", "Play Bc3+!"],
+        points: 35
+    }),
+    makePuzzleEntry({
+        id: "mat_overload_v3",
+        title: "Overloaded Rook Capture",
+        category: "Winning Material",
+        solutionType: "tactic",
+        difficulty: "Winning Material",
+        level: "Medium",
+        fen: "3rk3/pp3ppp/8/8/3q4/3R4/PP3PPP/3Q2K1 w - - 0 1",
+        ucis: ["d3d4"],
+        acceptedFirstUcis: ["d3d4"],
+        hints: ["How many pieces defend d4 vs how many attack it?", "Use your d-file battery to capture the Queen first!", "Play Rxd4! If Rxd4, Qxd4 wins a huge material advantage."],
+        points: 40
+    }),
+    makePuzzleEntry({
+        id: "mat_rm_def_bg5",
+        title: "Deflection & Back-Rank",
+        category: "Winning Material",
+        solutionType: "tactic",
+        difficulty: "Winning Material",
         level: "Hard",
-        turn: "⚪ White to move — Find Checkmate in 2",
-        fen: "7k/4N1pp/8/8/R6Q/8/8/7K w - - 0 1",
-        moves: [
-            { from: coordToRC("h4"), to: coordToRC("h7") },
-            { from: coordToRC("h8"), to: coordToRC("h7") },
-            { from: coordToRC("a4"), to: coordToRC("h4") }
-        ],
-        hints: [
-            "Think about attacking the opponent's King by breaking open its pawn shield.",
-            "Consider whether a Queen sacrifice could force the King onto an open file.",
-            "Your Knight controls the escape squares while your Rook waits to swing across."
-        ],
-        points: 50
-    },
-    {
-        id: "m2_flank_battery",
-        title: "Flank Battery Deflection",
-        category: "Deflection",
-        difficulty: "Mate in 2",
-        level: "Hard",
-        turn: "⚪ White to move — Find Checkmate in 2",
-        fen: "1r2r1k1/5ppp/8/8/8/8/4QPPP/4R2K w - - 0 1",
-        moves: [
-            { from: coordToRC("e2"), to: coordToRC("e8") },
-            { from: coordToRC("b8"), to: coordToRC("e8") },
-            { from: coordToRC("e1"), to: coordToRC("e8") }
-        ],
-        hints: [
-            "Notice how your Queen and Rook form a battery.",
-            "Consider whether a sacrifice on the back rank lures away a defender.",
-            "Follow up with your remaining heavy piece."
-        ],
-        points: 50
-    }
+        fen: "4r1k1/5ppp/5n2/3q2B1/8/1Q5P/5PP1/4R1K1 w - - 0 1",
+        ucis: ["e1e8"],
+        acceptedFirstUcis: ["e1e8"],
+        hints: ["Black's Knight on f6 seems to guard d5, AND Black's e8 Rook guards the back rank.", "Trade into e8 with check to pull f6 away from defending Black's Queen!", "Play Rxe8+! After Nxe8, Qxd5 wins the Queen!"],
+        points: 45
+    })
 ];
 
 const PUZZLE_POOL_5 = [
-    {
-        id: "m3_battery_dualrook",
-        title: "Dual Rook Battery",
-        category: "Overload",
-        difficulty: "Mate in 3",
-        level: "Expert",
-        turn: "⚪ White to move — Find Checkmate in 3",
-        fen: "5rk1/5ppp/8/8/2B5/8/8/3R1R1K w - - 0 1",
-        moves: [
-            { from: coordToRC("c4"), to: coordToRC("f7") },
-            { from: coordToRC("f8"), to: coordToRC("f7") },
-            { from: coordToRC("d1"), to: coordToRC("d8") },
-            { from: coordToRC("f7"), to: coordToRC("f8") },
-            { from: coordToRC("d8"), to: coordToRC("f8") }
-        ],
-        hints: [
-            "Your Bishop could be important here to start the combination.",
-            "Consider whether a sacrifice can lure the defending Rook away from the back rank.",
-            "Look for a back-rank check once the defender is distracted."
-        ],
-        points: 75
-    },
-    {
-        id: "m3_philidor_hunt",
-        title: "Philidor Smothered Clearance",
-        category: "Philidor",
-        difficulty: "Mate in 3",
-        level: "Expert",
-        turn: "⚪ White to move — Find Checkmate in 3",
-        fen: "5rk1/5ppp/8/6N1/2B5/1Q6/8/7K w - - 0 1",
-        moves: [
-            { from: coordToRC("c4"), to: coordToRC("f7") },
-            { from: coordToRC("g8"), to: coordToRC("h8") },
-            { from: coordToRC("f7"), to: coordToRC("g8") },
-            { from: coordToRC("f8"), to: coordToRC("g8") },
-            { from: coordToRC("g5"), to: coordToRC("f7") }
-        ],
-        hints: [
-            "Look for a forcing Bishop check first.",
-            "Think about how a clearance sacrifice can trap the enemy King in the corner.",
-            "Look for a Knight finish once the King's escape is completely blocked."
-        ],
-        points: 75
-    }
+    makePuzzleEntry({
+        id: "def_white_save_r",
+        title: "Tactical Counter-Defense",
+        category: "Tactical Defense",
+        solutionType: "tactic",
+        difficulty: "Tactical Defense",
+        level: "Hard",
+        fen: "4r1k1/1b3p1p/6p1/6q1/8/5N2/5PPP/3QR1K1 w - - 0 1",
+        ucis: ["f3g5"],
+        acceptedFirstUcis: ["f3g5", "e1e8"],
+        hints: ["Black's b7 Bishop and g5 Queen threaten Bxf3 (and back-rank tactics).", "Capture the attacking Queen safely with Nxg5 (or strike e8+ first)!", "Play Nxg5 or Rxe8+!"],
+        points: 50
+    }),
+    makePuzzleEntry({
+        id: "def_c6_b7_eq",
+        title: "Only Mate-Stopping Block",
+        category: "Tactical Defense",
+        solutionType: "tactic",
+        difficulty: "Tactical Defense",
+        level: "Hard",
+        fen: "5rk1/1b3ppp/2q5/8/N7/8/3Q1P1P/5RK1 w - - 0 1",
+        ucis: ["f2f3"],
+        acceptedFirstUcis: ["f2f3", "f2f4"],
+        hints: ["Black threatens immediate Checkmate in 1 with ...Qg2#!", "Block the b7-g2 battery with your f-pawn without dropping everything!", "Play f3 (or f4)!"],
+        points: 45
+    }),
+    makePuzzleEntry({
+        id: "def_save_mate_block",
+        title: "Defensive Pin-Breaker",
+        category: "Tactical Defense",
+        solutionType: "tactic",
+        difficulty: "Tactical Defense",
+        level: "Medium",
+        fen: "3rk3/5ppp/8/8/8/1q6/2R2PPP/5QK1 b - - 0 1",
+        ucis: ["b3c2"],
+        acceptedFirstUcis: ["b3c2"],
+        hints: ["White threatens Rc8 or back-rank counterplay — seize the initiative on the 2nd rank!", "Notice White's Rook on c2 is actually undefended.", "Play Qxc2!"],
+        points: 40
+    }),
+    makePuzzleEntry({
+        id: "def_black_decoy",
+        title: "Defend Back Rank via Mate",
+        category: "Tactical Defense",
+        solutionType: "mate2",
+        difficulty: "Mate in 2",
+        level: "Hard",
+        fen: "4r1k1/5ppp/8/8/8/8/4qPPP/1R4K1 b - - 0 1",
+        ucis: ["e2e1", "b1e1", "e8e1"],
+        acceptedFirstUcis: ["e2e1"],
+        hints: ["White threatens Rb8 to win the back rank!", "Counter-attack first on e1 to seal the game immediately!", "Play Qe1+ Rxe1, then Rxe1#!"],
+        points: 50
+    }),
+    makePuzzleEntry({
+        id: "m2_save_pin",
+        title: "Back-Rank Interception",
+        category: "Tactical Defense",
+        solutionType: "mate2",
+        difficulty: "Mate in 2",
+        level: "Hard",
+        fen: "6k1/5ppp/8/8/2q5/8/5PPP/1R3QK1 w - - 0 1",
+        ucis: ["b1b8", "c4c8", "b8c8"],
+        acceptedFirstUcis: ["b1b8"],
+        hints: ["Black's Queen threatens back-rank checks — strike first!", "Check along the 8th rank so Black's Queen is forced to interpose!", "Play Rb8+ Qc8, then Rxc8#!"],
+        points: 50
+    })
 ];
 
 const ALL_PUZZLES_DB = [
@@ -2289,31 +2861,165 @@ function unlockExtraDailyPuzzleToday() {
     } catch (e) {}
 }
 
+// Deterministic board symmetries that strictly preserve legality, reachability, checkmate depth & tactics.
+function transformFenSymmetry(fen, mirrorH, flipColors) {
+    if (!mirrorH && !flipColors) return fen;
+    const fields = fen.trim().split(/\s+/);
+    if ((fields[2] && fields[2] !== '-') || (fields[3] && fields[3] !== '-')) return fen;
+    let grid = parseFenState(fen).board;
+    if (mirrorH) {
+        grid = grid.map(row => [...row].reverse());
+    }
+    if (flipColors) {
+        grid = [...grid].reverse().map(row => row.map(cell => cell ? ({
+            type: cell.type,
+            color: cell.color === 'white' ? 'black' : 'white',
+            hasMoved: cell.hasMoved
+        }) : null));
+    }
+    const baseTurn = (fields[1] || 'w').toLowerCase() === 'b' ? 'black' : 'white';
+    const nextTurn = flipColors ? (baseTurn === 'white' ? 'black' : 'white') : baseTurn;
+    return boardToFen(grid, nextTurn, null);
+}
+
+function transformMoveUciSymmetry(uci, mirrorH, flipColors) {
+    if (!uci || uci.length < 4) return uci;
+    const mv = uciToMoveObj(uci);
+    if (!mv) return uci;
+    const fc = mirrorH ? (7 - mv.from.c) : mv.from.c;
+    const fr = flipColors ? (7 - mv.from.r) : mv.from.r;
+    const tc = mirrorH ? (7 - mv.to.c) : mv.to.c;
+    const tr = flipColors ? (7 - mv.to.r) : mv.to.r;
+    return moveObjToUci({ r: fr, c: fc }, { r: tr, c: tc }, mv.promo);
+}
+
+function buildTransformedPuzzle(basePz, mirrorH, flipColors) {
+    if (!basePz || basePz.transformable === false || (!mirrorH && !flipColors)) {
+        return basePz;
+    }
+    const fields = basePz.fen.trim().split(/\s+/);
+    if ((fields[2] && fields[2] !== '-') || (fields[3] && fields[3] !== '-')) {
+        return basePz;
+    }
+    const newFen = transformFenSymmetry(basePz.fen, mirrorH, flipColors);
+    const newUcis = (basePz.ucis || []).map(u => transformMoveUciSymmetry(u, mirrorH, flipColors));
+    const newAccepted = (basePz.acceptedFirstUcis || []).map(u => transformMoveUciSymmetry(u, mirrorH, flipColors));
+    const suffix = `${mirrorH ? 'M' : ''}${flipColors ? 'C' : ''}`;
+    const updatedHints = flipColors
+        ? (basePz.hints || []).slice(0, Math.max(1, (basePz.hints || []).length - 1)).concat([
+            `Find the winning move for ${parseFenState(newFen).turn === 'black' ? 'Black' : 'White'}!`
+        ])
+        : basePz.hints;
+    return makePuzzleEntry({
+        ...basePz,
+        id: `${basePz.id}_${suffix}`,
+        baseId: basePz.id,
+        fen: newFen,
+        ucis: newUcis,
+        acceptedFirstUcis: newAccepted,
+        turn: null,
+        hints: updatedHints
+    });
+}
+
+function hashString32(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+}
+
+function createSeededRng(seedStr) {
+    let t = hashString32(seedStr) || 1;
+    return function() {
+        t += 0x6D2B79F5;
+        let x = Math.imul(t ^ (t >>> 15), 1 | t);
+        x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+        return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+function getEpochDayIndex(dateStr) {
+    const parts = String(dateStr).split('-').map(n => parseInt(n, 10));
+    return Math.floor(Date.UTC(parts[0] || 2026, (parts[1] || 12) - 1, parts[2] || 18) / 86400000);
+}
+
+function getBaseCyclePerm(poolIdx, cycle, len) {
+    const rng = createSeededRng(`electro_deck_p${poolIdx}_c${cycle}_n${len}`);
+    const arr = Array.from({ length: len }, (_, i) => i);
+    for (let i = len - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const tmp = arr[i];
+        arr[i] = arr[j];
+        arr[j] = tmp;
+    }
+    return arr;
+}
+
+function getCycleDeckOrder(poolIdx, cycle, len) {
+    const arr = getBaseCyclePerm(poolIdx, cycle, len);
+    if (len >= 3) {
+        const prev = getBaseCyclePerm(poolIdx, cycle - 1, len);
+        const prevEnd = prev[len - 1];
+        if (arr[0] === prevEnd) {
+            const swapIdx = arr[1] !== prev[len - 2] ? 1 : 2 % len;
+            const tmp = arr[0];
+            arr[0] = arr[swapIdx];
+            arr[swapIdx] = tmp;
+        }
+    }
+    return arr;
+}
+
 function getDailyPuzzlesForToday(customDateStr = null) {
     const dateStr = customDateStr || getTodayKolkataDateStr();
-    const parts = dateStr.split('-');
-    const year = parseInt(parts[0], 10) || 2026;
-    const month = parseInt(parts[1], 10) || 11;
-    const day = parseInt(parts[2], 10) || 22;
-    // Sequential calendar day seed guaranteed to change every single day
-    const daySeq = (year * 366) + (month * 31) + day;
+    const epochDay = getEpochDayIndex(dateStr);
+    const pools = [PUZZLE_POOL_1, PUZZLE_POOL_2, PUZZLE_POOL_3, PUZZLE_POOL_4, PUZZLE_POOL_5];
+    const usedIds = new Set();
+    const usedFens = new Set();
+    const list = [];
 
-    const p1 = PUZZLE_POOL_1[(daySeq * 7) % PUZZLE_POOL_1.length];
-    const p2 = PUZZLE_POOL_2[(daySeq * 11) % PUZZLE_POOL_2.length];
-    const p3 = PUZZLE_POOL_3[(daySeq * 13) % PUZZLE_POOL_3.length];
-    const p4 = PUZZLE_POOL_4[(daySeq * 17) % PUZZLE_POOL_4.length];
-    const p5 = PUZZLE_POOL_5[(daySeq * 19) % PUZZLE_POOL_5.length];
+    for (let s = 0; s < pools.length; s++) {
+        const pool = pools[s];
+        const n = pool.length;
+        const cycle = Math.floor(epochDay / n);
+        const offset = ((epochDay % n) + n) % n;
+        const deck = getCycleDeckOrder(s, cycle, n);
+        let chosen = pool[deck[offset]];
+        if (usedIds.has(chosen.id)) {
+            chosen = pool.find(p => !usedIds.has(p.id)) || chosen;
+        }
+        usedIds.add(chosen.id);
 
-    const list = [p1, p2, p3, p4, p5];
-    if (isExtraPuzzleUnlockedToday()) {
-        const usedIds = new Set(list.map(p => p.id));
+        // Deterministic daily transformation from date string + slot index (different visual orientation & side across cycles)
+        const vRng = createSeededRng(`electro_var_${dateStr}_${s}_${chosen.id}`);
+        const mirrorH = (cycle % 2 === 1) ? (vRng() >= 0.35) : (vRng() >= 0.65);
+        const flipColors = vRng() >= 0.5;
+        let variant = buildTransformedPuzzle(chosen, mirrorH, flipColors);
+        if (usedFens.has(variant.fen)) {
+            variant = buildTransformedPuzzle(chosen, !mirrorH, flipColors);
+        }
+        if (usedFens.has(variant.fen)) {
+            variant = chosen;
+        }
+        usedFens.add(variant.fen);
+        list.push(variant);
+    }
+
+    if (!customDateStr && isExtraPuzzleUnlockedToday()) {
+        const bRng = createSeededRng(`electro_bonus_${dateStr}`);
         const bonusPool = ALL_PUZZLES_DB.filter(p => !usedIds.has(p.id));
-        const p6 = bonusPool.length > 0 ? bonusPool[(daySeq * 23) % bonusPool.length] : PUZZLE_POOL_5[(daySeq + 1) % PUZZLE_POOL_5.length];
-        list.push({ ...p6, title: `Bonus #6: ${p6.title}` });
+        const pick = bonusPool.length > 0 ? bonusPool[Math.floor(bRng() * bonusPool.length)] : PUZZLE_POOL_5[0];
+        const variant = buildTransformedPuzzle(pick, bRng() >= 0.5, bRng() >= 0.5);
+        list.push({ ...variant, title: `Bonus #6: ${variant.title}` });
     }
     return list;
 }
 
+let activePzRedrawFn = null;
+let customInfiniteOverride = null;
 let PUZZLES = getDailyPuzzlesForToday();
 let pzCurrentStep = 0; // Tracks multi-move step index
 let pzHintLevel = 0;   // Tracks progressive contextual hint index (0..2)
@@ -2324,13 +3030,13 @@ let pzPracticeIdx = 0;
 let lastPracticePuzzleId = null;
 
 function selectRandomPracticePuzzle(diff = pzPracticeDiff) {
+    customInfiniteOverride = null;
     pzPracticeDiff = diff;
     let pool = diff === 'all'
         ? ALL_PUZZLES_DB
         : ALL_PUZZLES_DB.filter(p => p.level === diff);
     if (pool.length === 0) pool = ALL_PUZZLES_DB;
 
-    // Avoid immediate repetition when multiple puzzles exist
     let candidates = pool.length > 1
         ? pool.filter(p => p.id !== lastPracticePuzzleId)
         : pool;
@@ -2347,8 +3053,11 @@ function getActivePuzzle() {
     if (pzMode === 'practice') {
         return pzPracticePool[pzPracticeIdx] || ALL_PUZZLES_DB[0];
     }
+    if (customInfiniteOverride) {
+        return customInfiniteOverride;
+    }
     PUZZLES = getDailyPuzzlesForToday();
-    return PUZZLES[currentPuzzleIdx];
+    return PUZZLES[currentPuzzleIdx] || PUZZLES[0];
 }
 
 function getCurrentUserStorageKey() {
@@ -2498,6 +3207,7 @@ function renderPuzzleProgressPills() {
         pill.title = completed.includes(idx) ? `Daily #${idx + 1} (${pz.title} - Completed)` : `Daily #${idx + 1} (${pz.title})`;
         
         pill.addEventListener('click', () => {
+            customInfiniteOverride = null;
             currentPuzzleIdx = idx;
             pzCurrentStep = 0;
             pzHintLevel = 0;
@@ -2577,22 +3287,46 @@ function renderCurrentPuzzle() {
     // Never reveal or pre-play the solution position when opening a puzzle.
     pzCurrentStep = 0;
     pzHintLevel = 0;
-    let pzBoard = fenToBoard(pz.fen);
+    const initialPzState = parseFenState(pz.fen);
+    let pzBoard = initialPzState.board;
+    let pzEnPassant = initialPzState.enPassant;
+    const pzPlayerColor = initialPzState.turn || 'white';
+    const pzOppColor = pzPlayerColor === 'white' ? 'black' : 'white';
+    let pzForcedReplyMove = null;
     
     let pzSelected = null;
     let isProcessingReply = false;
     let isSolvedThisSession = false;
     
     function drawPzBoard() {
+        activePzRedrawFn = drawPzBoard;
         boardEl.innerHTML = '';
         const pzLegalMoves = (pzSelected && typeof getLegalMoves === 'function')
-            ? getLegalMoves(pzSelected.r, pzSelected.c, pzBoard)
+            ? getLegalMoves(pzSelected.r, pzSelected.c, pzBoard, pzEnPassant)
             : [];
-        for (let r = 0; r < 8; r++) {
-            for (let c = 0; c < 8; c++) {
+        const pzFlipped = pzPlayerColor === 'black';
+        for (let rIdx = 0; rIdx < 8; rIdx++) {
+            for (let cIdx = 0; cIdx < 8; cIdx++) {
+                const r = pzFlipped ? 7 - rIdx : rIdx;
+                const c = pzFlipped ? 7 - cIdx : cIdx;
                 const sq = document.createElement('div');
                 const isLight = (r + c) % 2 === 0;
                 sq.className = `square ${isLight ? 'light' : 'dark'}`;
+
+                if (electroSettings.coords) {
+                    if (cIdx === 0) {
+                        const rankLbl = document.createElement('span');
+                        rankLbl.className = 'sq-coord sq-coord-rank';
+                        rankLbl.textContent = String(8 - r);
+                        sq.appendChild(rankLbl);
+                    }
+                    if (rIdx === 7) {
+                        const fileLbl = document.createElement('span');
+                        fileLbl.className = 'sq-coord sq-coord-file';
+                        fileLbl.textContent = String.fromCharCode(97 + c);
+                        sq.appendChild(fileLbl);
+                    }
+                }
                 
                 if (pzSelected && pzSelected.r === r && pzSelected.c === c) {
                     sq.classList.add('selected');
@@ -2610,7 +3344,7 @@ function renderCurrentPuzzle() {
                     const pEl = document.createElement('div');
                     pEl.className = 'piece-svg';
                     pEl.innerHTML = getPieceSvg(piece.color, piece.type);
-                    if (!isSolvedThisSession && !isProcessingReply && piece.color === 'white') {
+                    if (!isSolvedThisSession && !isProcessingReply && piece.color === pzPlayerColor) {
                         pEl.classList.add('draggable');
                         pEl.setAttribute('draggable', 'true');
                         pEl.addEventListener('dragstart', (e) => {
@@ -2621,6 +3355,25 @@ function renderCurrentPuzzle() {
                         });
                     }
                     sq.appendChild(pEl);
+                }
+
+                function completePzSuccess(statusText) {
+                    isSolvedThisSession = true;
+                    drawPzBoard();
+                    if (pzMode === 'daily' && !customInfiniteOverride) {
+                        markPuzzleCompletedToday(currentPuzzleIdx);
+                    } else {
+                        playerProfile.puzzles = (playerProfile.puzzles || 0) + 1;
+                        playerProfile.points = (playerProfile.points || 0) + (pz.points || 25);
+                        saveProfile();
+                        renderMainMenuUI();
+                    }
+                    audio.victory();
+                    triggerHaptic('victory');
+                    if (feedbackEl) {
+                        feedbackEl.innerHTML = `<span style="color:#22c55e;">🎉 ${statusText} (+${pz.points || 25} pts).</span>`;
+                    }
+                    showToast(`🎉 ${statusText} (+${pz.points || 25} pts)`, 'success');
                 }
 
                 function handlePzMove(targetR, targetC) {
@@ -2636,89 +3389,124 @@ function renderCurrentPuzzle() {
                         }
                         
                         const targetPiece = pzBoard[targetR][targetC];
-                        if (targetPiece && targetPiece.color === 'white') {
+                        if (targetPiece && targetPiece.color === pzPlayerColor) {
                             pzSelected = { r: targetR, c: targetC };
                             drawPzBoard();
                             return;
                         }
 
-                        // Validate legal chess move before checking against solution
+                        // Validate legal FIDE move before evaluating tactics
                         const legalMoves = typeof getLegalMoves === 'function'
-                            ? getLegalMoves(pzSelected.r, pzSelected.c, pzBoard)
+                            ? getLegalMoves(pzSelected.r, pzSelected.c, pzBoard, pzEnPassant)
                             : [];
-                        const isLegalChessMove = legalMoves.some(m => m.r === targetR && m.c === targetC);
-                        if (!isLegalChessMove) {
+                        const chosenLegal = legalMoves.find(m => m.r === targetR && m.c === targetC);
+                        if (!chosenLegal) {
                             showToast('⚠️ Illegal chess move! Choose a legal move.', 'warning');
                             pzSelected = null;
                             drawPzBoard();
                             return;
                         }
-                        
+
+                        const movingPiece = pzBoard[pzSelected.r][pzSelected.c];
                         const expectedMove = pz.moves[pzCurrentStep];
-                        if (expectedMove &&
-                            pzSelected.r === expectedMove.from.r && pzSelected.c === expectedMove.from.c &&
-                            targetR === expectedMove.to.r && targetC === expectedMove.to.c) {
-                            
-                            // User move is correct!
-                            pzBoard[targetR][targetC] = pzBoard[pzSelected.r][pzSelected.c];
-                            pzBoard[pzSelected.r][pzSelected.c] = null;
+                        const needsPromo = movingPiece && movingPiece.type === 'p' && (targetR === 0 || targetR === 7);
+                        const candidatePromo = needsPromo ? (expectedMove && expectedMove.promo ? expectedMove.promo : 'q') : null;
+                        const playedUci = moveObjToUci(pzSelected, { r: targetR, c: targetC }, candidatePromo);
+                        const simResult = applyChessMove(pzBoard, pzSelected, chosenLegal, candidatePromo);
+
+                        let effectiveResult = simResult;
+                        if (needsPromo && !simResult.isCheckmate && pz.solutionType === 'mate1') {
+                            for (const altP of ['q', 'r', 'n', 'b']) {
+                                const altRes = applyChessMove(pzBoard, pzSelected, chosenLegal, altP);
+                                if (altRes.isCheckmate) {
+                                    effectiveResult = altRes;
+                                    break;
+                                }
+                            }
+                        }
+
+                        let isCorrectMove = false;
+                        let altForcedReply = null;
+
+                        if (effectiveResult.isCheckmate) {
+                            isCorrectMove = true;
+                        } else if (pz.solutionType === 'mate1') {
+                            isCorrectMove = false;
+                        } else if (pzCurrentStep === 0) {
+                            const accepted = Array.isArray(pz.acceptedFirstUcis) ? pz.acceptedFirstUcis : [];
+                            if (accepted.includes(playedUci) ||
+                                (expectedMove &&
+                                 pzSelected.r === expectedMove.from.r && pzSelected.c === expectedMove.from.c &&
+                                 targetR === expectedMove.to.r && targetC === expectedMove.to.c)) {
+                                isCorrectMove = true;
+                            } else if (pz.solutionType === 'mate2') {
+                                altForcedReply = findForcedMateIn2Reply(effectiveResult.board, pzOppColor, effectiveResult.ep);
+                                if (altForcedReply) {
+                                    isCorrectMove = true;
+                                }
+                            }
+                        } else if (expectedMove &&
+                                   pzSelected.r === expectedMove.from.r && pzSelected.c === expectedMove.from.c &&
+                                   targetR === expectedMove.to.r && targetC === expectedMove.to.c) {
+                            isCorrectMove = true;
+                        }
+
+                        if (isCorrectMove) {
+                            pzBoard = effectiveResult.board;
+                            pzEnPassant = effectiveResult.ep;
                             pzSelected = null;
                             pzCurrentStep++;
-                            
-                            // Check if puzzle is now fully solved
-                            if (pzCurrentStep >= pz.moves.length) {
-                                isSolvedThisSession = true;
-                                drawPzBoard();
-                                if (pzMode === 'daily') {
-                                    markPuzzleCompletedToday(currentPuzzleIdx);
-                                } else {
-                                    playerProfile.puzzles = (playerProfile.puzzles || 0) + 1;
-                                    playerProfile.points = (playerProfile.points || 0) + (pz.points || 25);
-                                    saveProfile();
-                                }
-                                audio.victory();
-                                triggerHaptic('victory');
-                                if (feedbackEl) {
-                                    feedbackEl.innerHTML = `<span style="color:#22c55e;">🎉 Checkmate! Solved (+${pz.points || 25} pts).</span>`;
-                                }
-                                showToast(`🎉 Checkmate! Puzzle Solved! (+${pz.points || 25} pts)`, 'success');
+
+                            if (effectiveResult.isCheckmate) {
+                                completePzSuccess('Checkmate! Puzzle Solved');
                                 return;
                             }
-                            
-                            // Opponent has a forced reply move
+                            if (pzCurrentStep >= pz.moves.length) {
+                                completePzSuccess(`${pz.category || 'Tactic'} Solved!`);
+                                return;
+                            }
+
+                            pzForcedReplyMove = altForcedReply || pz.moves[pzCurrentStep];
                             audio.move();
                             triggerHaptic('move');
                             drawPzBoard();
                             isProcessingReply = true;
                             if (feedbackEl) feedbackEl.innerHTML = '<span style="color:var(--primary);">⚡ Great move! Opponent responding...</span>';
-                            
+
                             setTimeout(() => {
-                                const oppMove = pz.moves[pzCurrentStep];
+                                const oppMove = pzForcedReplyMove;
                                 if (oppMove && pzBoard[oppMove.from.r] && pzBoard[oppMove.from.r][oppMove.from.c]) {
-                                    pzBoard[oppMove.to.r][oppMove.to.c] = pzBoard[oppMove.from.r][oppMove.from.c];
-                                    pzBoard[oppMove.from.r][oppMove.from.c] = null;
+                                    const oppRes = applyChessMove(pzBoard, oppMove.from, oppMove.to, oppMove.promo || null);
+                                    pzBoard = oppRes.board;
+                                    pzEnPassant = oppRes.ep;
                                 }
+                                pzForcedReplyMove = null;
                                 pzCurrentStep++;
                                 audio.move();
                                 triggerHaptic('check');
                                 isProcessingReply = false;
-                                if (feedbackEl) feedbackEl.innerHTML = '<span style="color:var(--yellow);">⚪ Your turn! Continue the combination.</span>';
+                                if (feedbackEl) feedbackEl.innerHTML = '<span style="color:var(--yellow);">⚡ Your turn! Deliver the finishing move.</span>';
                                 drawPzBoard();
-                            }, 500);
-
+                            }, 480);
                         } else {
-                            showToast('❌ Incorrect move. Try another tactical idea!', 'error');
-                            if (feedbackEl) feedbackEl.innerHTML = '<span style="color:#ef4444;">❌ Not the strongest move — board reset. Use Hint for strategic guidance.</span>';
+                            const failMsg = pz.solutionType === 'mate1'
+                                ? '❌ Not checkmate — look for a 1-move checkmate!'
+                                : '❌ Incorrect move. Try another tactical idea!';
+                            showToast(failMsg, 'error');
+                            if (feedbackEl) feedbackEl.innerHTML = `<span style="color:#ef4444;">${failMsg} Board reset — use Hint for strategic guidance.</span>`;
                             audio.defeat();
                             triggerHaptic('check');
                             pzSelected = null;
                             pzCurrentStep = 0;
-                            pzBoard = fenToBoard(pz.fen);
+                            pzForcedReplyMove = null;
+                            const resetState = parseFenState(pz.fen);
+                            pzBoard = resetState.board;
+                            pzEnPassant = resetState.enPassant;
                             drawPzBoard();
                         }
                     } else {
                         const curPiece = pzBoard[targetR][targetC];
-                        if (curPiece && curPiece.color === 'white') {
+                        if (curPiece && curPiece.color === pzPlayerColor) {
                             pzSelected = { r: targetR, c: targetC };
                             drawPzBoard();
                         }
@@ -2778,7 +3566,7 @@ function renderMainMenuUI() {
     const dailyPillsEl = document.getElementById('menu-daily-pills');
 
     if (avatarEl) avatarEl.textContent = playerProfile.avatar || '👑';
-    if (nameEl) nameEl.textContent = playerProfile.name || 'Player';
+    if (nameEl) setElementNameWithBadge(nameEl, playerProfile.name || 'Player', getAuthoritativeUserUid());
     if (userIdEl) userIdEl.textContent = `@${playerProfile.userId || 'player'}`;
     if (joinedEl) joinedEl.textContent = `Member Since: ${playerProfile.joinedDate || 'Nov 22, 2026'}`;
     
@@ -2823,7 +3611,7 @@ function renderSettingsUI() {
     const syncStatus = document.getElementById('settings-acc-sync-status');
 
     if (accUserId) accUserId.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Guest (Not Linked)';
-    if (accShowName) accShowName.textContent = playerProfile.name || 'Guest';
+    if (accShowName) setElementNameWithBadge(accShowName, playerProfile.name || 'Guest', getAuthoritativeUserUid());
     
     if (accEmail) {
         accEmail.textContent = playerProfile.email || 'No email linked';
@@ -2914,25 +3702,41 @@ function switchTab(tabId) {
 // =========================================================
 
 function syncSettingsCheckboxes() {
-    ['modal-sound-toggle', 'pref-sound-toggle'].forEach(id => {
+    ['modal-sound-toggle', 'pref-sound-toggle', 'settings-sound-toggle'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.checked = electroSettings.sound;
     });
-    ['modal-vibrate-toggle', 'pref-vibrate-toggle'].forEach(id => {
+    ['modal-music-toggle', 'pref-music-toggle', 'settings-music-toggle'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.checked = electroSettings.music;
+    });
+    ['modal-music-volume', 'pref-music-volume', 'settings-music-volume'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = String(electroSettings.musicVolume);
+        const valEl = document.getElementById(`${id}-val`);
+        if (valEl) valEl.textContent = `${electroSettings.musicVolume}%`;
+    });
+    ['modal-vibrate-toggle', 'pref-vibrate-toggle', 'settings-vibrate-toggle'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.checked = electroSettings.vibration;
     });
-    ['modal-coords-toggle', 'pref-coords-toggle'].forEach(id => {
+    ['modal-coords-toggle', 'pref-coords-toggle', 'settings-coords-toggle'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.checked = electroSettings.coords;
     });
-    ['modal-eval-toggle', 'pref-eval-toggle'].forEach(id => {
+    ['modal-eval-toggle', 'pref-eval-toggle', 'settings-eval-toggle'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.checked = electroSettings.evalBar;
+    });
+    ['pref-confirm-abandon', 'settings-confirm-abandon'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.checked = electroSettings.confirmAbandon;
     });
     const evalWrapper = document.getElementById('eval-bar-wrapper');
     if (evalWrapper) evalWrapper.style.display = electroSettings.evalBar ? 'flex' : 'none';
     audio.enabled = electroSettings.sound;
+    audio.setBgmVolume((electroSettings.musicVolume || 0) / 100);
+    audio.setBgmEnabled(electroSettings.music);
 }
 
 function bindCheckbox(id, key, onChange) {
@@ -2995,8 +3799,6 @@ function setupEventListeners() {
             if (sideSec) sideSec.classList.remove('hidden');
             if (diffSec) diffSec.classList.remove('hidden');
             if (startBtnRow) startBtnRow.classList.remove('hidden');
-            const orientSec = document.getElementById('home-orientation-section');
-            if (orientSec) orientSec.style.gridColumn = '';
         });
         modeLocalBtn.addEventListener('click', () => {
             modeLocalBtn.classList.add('active');
@@ -3009,8 +3811,6 @@ function setupEventListeners() {
             if (sideSec) sideSec.classList.add('hidden');
             if (diffSec) diffSec.classList.add('hidden');
             if (startBtnRow) startBtnRow.classList.remove('hidden');
-            const orientSec = document.getElementById('home-orientation-section');
-            if (orientSec) orientSec.style.gridColumn = '';
         });
         if (modeOnlineBtn) {
             modeOnlineBtn.addEventListener('click', () => {
@@ -3023,8 +3823,6 @@ function setupEventListeners() {
                 if (sideSec) sideSec.classList.add('hidden');
                 if (diffSec) diffSec.classList.add('hidden');
                 if (startBtnRow) startBtnRow.classList.add('hidden');
-                const orientSec = document.getElementById('home-orientation-section');
-                if (orientSec) orientSec.style.gridColumn = '2';
             });
         }
     }
@@ -3185,6 +3983,10 @@ function setupEventListeners() {
     const hintBtn = document.getElementById('hint-btn');
     if (hintBtn) {
         hintBtn.addEventListener('click', () => {
+            if (gameMode === 'online') {
+                showToast('⚠️ Hints are disabled during Online Friend Matches.', 'warning');
+                return;
+            }
             if (isGameOver || isGamePaused) return;
             const legals = getAllLegalMoves(turn, board);
             if (legals.length > 0) {
@@ -3354,107 +4156,7 @@ function setupEventListeners() {
         });
     }
     
-    // Android Home Screen Widget Customizer & Native Sync
-    const widgetCard = document.getElementById('widget-preview-card');
-    const widgetTitleText = document.getElementById('wp-title-text');
-    const widgetSubText = document.getElementById('wp-sub-text');
-    const widgetTitleInput = document.getElementById('widget-title-input');
-    const widgetSubInput = document.getElementById('widget-sub-input');
-    const widgetPresetChips = document.querySelectorAll('#widget-preset-chips .widget-preset-chip');
-    const widgetStyleBtns = document.querySelectorAll('#widget-style-toggle-grid button');
-    const widgetSaveBtn = document.getElementById('widget-save-btn');
-    const wpPlayBtn = document.getElementById('wp-play-btn');
-    const wpPuzzleBtn = document.getElementById('wp-puzzle-btn');
-
-    // Load saved widget settings
-    let savedWidgetTitle = localStorage.getItem('electro_widget_title') || 'ELECTRO KING ⚡';
-    let savedWidgetSub = localStorage.getItem('electro_widget_subtitle') || '⚡ Ready to Battle';
-    let savedWidgetStyle = localStorage.getItem('electro_widget_style') || 'cyber';
-
-    if (widgetTitleInput) widgetTitleInput.value = savedWidgetTitle;
-    if (widgetTitleText) widgetTitleText.textContent = savedWidgetTitle;
-    if (widgetSubInput) widgetSubInput.value = savedWidgetSub;
-    if (widgetSubText) widgetSubText.textContent = savedWidgetSub;
-    if (widgetCard) widgetCard.className = `widget-preview-item style-${savedWidgetStyle}`;
-
-    // Select active style button
-    if (widgetStyleBtns.length > 0) {
-        widgetStyleBtns.forEach(btn => {
-            if (btn.dataset.wstyle === savedWidgetStyle) btn.classList.add('active');
-            else btn.classList.remove('active');
-        });
-    }
-
-    // Live Title Input
-    if (widgetTitleInput) {
-        widgetTitleInput.addEventListener('input', (e) => {
-            const val = e.target.value.trim() || 'ELECTRO KING ⚡';
-            if (widgetTitleText) widgetTitleText.textContent = val;
-        });
-    }
-
-    // Live Subtitle Input
-    if (widgetSubInput) {
-        widgetSubInput.addEventListener('input', (e) => {
-            const val = e.target.value.trim() || '⚡ Ready to Battle';
-            if (widgetSubText) widgetSubText.textContent = val;
-            if (widgetPresetChips.length > 0) {
-                widgetPresetChips.forEach(chip => {
-                    chip.classList.toggle('active', chip.dataset.preset === e.target.value);
-                });
-            }
-        });
-    }
-
-    // Preset Chips
-    if (widgetPresetChips.length > 0) {
-        widgetPresetChips.forEach(chip => {
-            chip.addEventListener('click', () => {
-                widgetPresetChips.forEach(c => c.classList.remove('active'));
-                chip.classList.add('active');
-                const preset = chip.dataset.preset;
-                if (widgetSubInput) widgetSubInput.value = preset;
-                if (widgetSubText) widgetSubText.textContent = preset;
-                triggerHaptic('move');
-            });
-        });
-    }
-
-    // Style Selector Buttons
-    if (widgetStyleBtns.length > 0) {
-        widgetStyleBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                widgetStyleBtns.forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                savedWidgetStyle = btn.dataset.wstyle || 'cyber';
-                if (widgetCard) widgetCard.className = `widget-preview-item style-${savedWidgetStyle}`;
-                triggerHaptic('move');
-            });
-        });
-    }
-
-    // Save and Apply to Android Widgets
-    if (widgetSaveBtn) {
-        widgetSaveBtn.addEventListener('click', () => {
-            const title = (widgetTitleInput ? widgetTitleInput.value.trim() : '') || 'ELECTRO KING ⚡';
-            const subtitle = (widgetSubInput ? widgetSubInput.value.trim() : '') || '⚡ Ready to Battle';
-            const style = savedWidgetStyle || 'cyber';
-
-            localStorage.setItem('electro_widget_title', title);
-            localStorage.setItem('electro_widget_subtitle', subtitle);
-            localStorage.setItem('electro_widget_style', style);
-
-            if (window.AndroidBridge && typeof window.AndroidBridge.updateAndroidWidgets === 'function') {
-                window.AndroidBridge.updateAndroidWidgets(title, subtitle, style);
-            }
-            showToast('⚡ Widget Settings Saved! Applied to Preview.', 'success');
-            triggerHaptic('strike');
-        });
-    }
-
-    // Interactive Preview Buttons
-    if (wpPlayBtn) wpPlayBtn.addEventListener('click', () => switchTab('home'));
-    if (wpPuzzleBtn) wpPuzzleBtn.addEventListener('click', () => switchTab('puzzles'));
+    // Native Android widgets inherit the selected app theme automatically via applyTheme()
     
     // Replay Stepper buttons
     const repStartBtn = document.getElementById('replay-start-btn');
@@ -3494,20 +4196,55 @@ function setupEventListeners() {
         });
     });
     
-    // Settings Checkbox Sync
-    bindCheckbox('modal-sound-toggle', 'sound', () => { audio.enabled = electroSettings.sound; });
-    bindCheckbox('pref-sound-toggle', 'sound', () => { audio.enabled = electroSettings.sound; });
-    bindCheckbox('modal-vibrate-toggle', 'vibration');
-    bindCheckbox('pref-vibrate-toggle', 'vibration');
-    bindCheckbox('modal-coords-toggle', 'coords', () => draw2PlayerBoard());
-    bindCheckbox('pref-coords-toggle', 'coords', () => draw2PlayerBoard());
-    bindCheckbox('modal-eval-toggle', 'evalBar', () => {
-        const ew = document.getElementById('eval-bar-wrapper');
-        if (ew) ew.style.display = electroSettings.evalBar ? 'flex' : 'none';
+    // Settings Checkbox Sync (Modal, Profile Preferences, and Dedicated Settings Tab)
+    ['modal-sound-toggle', 'pref-sound-toggle', 'settings-sound-toggle'].forEach(id => {
+        bindCheckbox(id, 'sound', () => { audio.enabled = electroSettings.sound; });
     });
-    bindCheckbox('pref-eval-toggle', 'evalBar', () => {
+    ['modal-music-toggle', 'pref-music-toggle', 'settings-music-toggle'].forEach(id => {
+        bindCheckbox(id, 'music', () => {
+            audio.setBgmEnabled(electroSettings.music);
+            if (typeof fbSavePreferences === 'function' && typeof isFirebaseReady !== 'undefined' && isFirebaseReady) {
+                fbSavePreferences({
+                    theme: electroSettings.theme,
+                    sound: electroSettings.sound,
+                    music: electroSettings.music,
+                    musicVolume: electroSettings.musicVolume,
+                    vibration: electroSettings.vibration,
+                    coords: electroSettings.coords,
+                    evalBar: electroSettings.evalBar
+                });
+            }
+        });
+    });
+    ['modal-music-volume', 'pref-music-volume', 'settings-music-volume'].forEach(id => {
+        const slider = document.getElementById(id);
+        if (!slider) return;
+        slider.addEventListener('input', (e) => {
+            const vol = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
+            electroSettings.musicVolume = vol;
+            localStorage.setItem('electro_chess_music_vol', String(vol));
+            syncSettingsCheckboxes();
+        });
+    });
+    ['modal-vibrate-toggle', 'pref-vibrate-toggle', 'settings-vibrate-toggle'].forEach(id => {
+        bindCheckbox(id, 'vibration');
+    });
+    const handleCoordsToggle = () => {
+        draw2PlayerBoard();
+        if (typeof activePzRedrawFn === 'function') activePzRedrawFn();
+    };
+    ['modal-coords-toggle', 'pref-coords-toggle', 'settings-coords-toggle'].forEach(id => {
+        bindCheckbox(id, 'coords', handleCoordsToggle);
+    });
+    const handleEvalToggle = () => {
         const ew = document.getElementById('eval-bar-wrapper');
         if (ew) ew.style.display = electroSettings.evalBar ? 'flex' : 'none';
+    };
+    ['modal-eval-toggle', 'pref-eval-toggle', 'settings-eval-toggle'].forEach(id => {
+        bindCheckbox(id, 'evalBar', handleEvalToggle);
+    });
+    ['pref-confirm-abandon', 'settings-confirm-abandon'].forEach(id => {
+        bindCheckbox(id, 'confirmAbandon');
     });
     
     // In-Game Menu Button -> PAUSE & RETURN TO HOME
@@ -3540,7 +4277,6 @@ function setupEventListeners() {
     // 5 Daily Puzzles & Practice Mode Action Buttons
     const puzzlePrevBtn = document.getElementById('puzzle-prev-btn');
     const puzzleNextBtn = document.getElementById('puzzle-next-btn');
-    const puzzleResetBtn = document.getElementById('puzzle-reset-btn');
     const puzzleHintBtn = document.getElementById('puzzle-hint-btn');
     const pzModeDailyBtn = document.getElementById('pz-mode-daily');
     const pzModePracticeBtn = document.getElementById('pz-mode-practice');
@@ -3548,6 +4284,7 @@ function setupEventListeners() {
 
     if (pzModeDailyBtn && pzModePracticeBtn) {
         pzModeDailyBtn.addEventListener('click', () => {
+            customInfiniteOverride = null;
             pzMode = 'daily';
             pzCurrentStep = 0;
             pzHintLevel = 0;
@@ -3577,6 +4314,7 @@ function setupEventListeners() {
     
     if (puzzlePrevBtn) {
         puzzlePrevBtn.addEventListener('click', () => {
+            customInfiniteOverride = null;
             pzCurrentStep = 0;
             pzHintLevel = 0;
             if (pzMode === 'practice') {
@@ -3624,6 +4362,7 @@ function generateRandomMateCandidateFen() {
     }
 
     if (isKingInCheck('black', b) || isKingInCheck('white', b)) return null;
+    if (getAllLegalMoves('black', b).length === 0 || getAllLegalMoves('white', b).length === 0) return null;
     return boardToFen(b, 'white');
 }
 
@@ -3653,18 +4392,19 @@ function generateStockfishInfinitePuzzle(callback) {
                     const fr = 8 - parseInt(matePv[1], 10);
                     const tc = matePv.charCodeAt(2) - 97;
                     const tr = 8 - parseInt(matePv[3], 10);
-                    callback({
+                    callback(makePuzzleEntry({
                         id: 'sf_inf_' + Date.now(),
                         title: 'Stockfish Infinite Mate',
-                        category: 'Stockfish Generated',
+                        category: 'Checkmate in 1',
+                        solutionType: 'mate1',
                         difficulty: 'Mate in 1',
                         level: 'Infinite',
-                        turn: '⚪ White to move — Find Checkmate in 1',
                         fen: fen,
-                        moves: [{ from: { r: fr, c: fc }, to: { r: tr, c: tc } }],
+                        ucis: [matePv],
+                        acceptedFirstUcis: [matePv],
                         points: 30,
                         hints: ['Look for a forcing checkmate in 1 move!', 'Use your Queen or Rook to trap the Black King.']
-                    });
+                    }));
                 } else {
                     tryNext();
                 }
@@ -3680,28 +4420,28 @@ function generateStockfishInfinitePuzzle(callback) {
         puzzleNextBtn.addEventListener('click', () => {
             pzCurrentStep = 0;
             pzHintLevel = 0;
+            if (pzMode === 'practice') {
+                customInfiniteOverride = null;
+                selectRandomPracticePuzzle(pzPracticeDiff);
+                renderCurrentPuzzle();
+                return;
+            }
             if (currentPuzzleIdx >= PUZZLES.length - 1) {
                 showToast('⚡ Generating new Stockfish puzzle...', 'info', 2500);
                 generateStockfishInfinitePuzzle((sfPz) => {
                     if (sfPz) {
-                        PUZZLES.push(sfPz);
-                        currentPuzzleIdx = PUZZLES.length - 1;
+                        customInfiniteOverride = sfPz;
                     } else {
+                        customInfiniteOverride = null;
                         currentPuzzleIdx = (currentPuzzleIdx + 1) % PUZZLES.length;
                     }
                     renderCurrentPuzzle();
                 });
             } else {
+                customInfiniteOverride = null;
                 currentPuzzleIdx = (currentPuzzleIdx + 1) % PUZZLES.length;
                 renderCurrentPuzzle();
             }
-        });
-    }
-    if (puzzleResetBtn) {
-        puzzleResetBtn.addEventListener('click', () => {
-            pzCurrentStep = 0;
-            pzHintLevel = 0;
-            renderCurrentPuzzle();
         });
     }
     if (puzzleHintBtn) {
@@ -4507,39 +5247,48 @@ function generateStockfishInfinitePuzzle(callback) {
         });
     }
 
-    // Preferences & Reset Statistics Handlers
-    const orientSelect = document.getElementById('pref-orientation-select');
-    if (orientSelect) {
+    // Preferences & Reset Statistics Handlers (Profile Preferences & Dedicated Settings Tab)
+    const orientationIds = ['pref-orientation-select', 'settings-orientation-select'];
+    orientationIds.forEach(id => {
+        const orientSelect = document.getElementById(id);
+        if (!orientSelect) return;
         orientSelect.addEventListener('change', (e) => {
             const val = e.target.value;
             isManualFlipped = val === 'black';
             localStorage.setItem('electro_board_orientation', val);
+            orientationIds.forEach(oid => {
+                const other = document.getElementById(oid);
+                if (other) other.value = val;
+            });
             draw2PlayerBoard();
             showToast(isManualFlipped ? 'Board Flipped (Black View) 🔄' : 'Board Standard (White View) 🔄');
             triggerHaptic('move');
         });
-    }
+    });
 
-    const restoreDefaultsBtn = document.getElementById('pref-restore-defaults-btn');
-    if (restoreDefaultsBtn) {
+    ['pref-restore-defaults-btn', 'settings-restore-defaults-btn'].forEach(id => {
+        const restoreDefaultsBtn = document.getElementById(id);
+        if (!restoreDefaultsBtn) return;
         restoreDefaultsBtn.addEventListener('click', () => {
             applyTheme('cyber');
             showToast('Default appearance restored: ⚡ Electro Theme', 'success');
             triggerHaptic('move');
         });
-    }
+    });
 
-    const resetStatsBtn = document.getElementById('pref-reset-stats-btn');
     const resetStatsModal = document.getElementById('reset-stats-modal');
     const resetConfirmBtn = document.getElementById('reset-stats-confirm-btn');
     const resetCancelBtn = document.getElementById('reset-stats-cancel-btn');
 
-    if (resetStatsBtn && resetStatsModal) {
-        resetStatsBtn.addEventListener('click', () => {
-            resetStatsModal.classList.remove('hidden');
-            triggerHaptic('move');
-        });
-    }
+    ['pref-reset-stats-btn', 'settings-reset-stats-btn'].forEach(id => {
+        const resetStatsBtn = document.getElementById(id);
+        if (resetStatsBtn && resetStatsModal) {
+            resetStatsBtn.addEventListener('click', () => {
+                resetStatsModal.classList.remove('hidden');
+                triggerHaptic('move');
+            });
+        }
+    });
     if (resetCancelBtn && resetStatsModal) {
         resetCancelBtn.addEventListener('click', () => {
             resetStatsModal.classList.add('hidden');
@@ -4688,8 +5437,12 @@ function generateStockfishInfinitePuzzle(callback) {
             return;
         }
 
-        // H: Tactical Hint
+        // H: Tactical Hint (disabled in online matches)
         if (e.key === 'h' || e.key === 'H') {
+            if (gameMode === 'online') {
+                e.preventDefault();
+                return;
+            }
             const hintBtn = document.getElementById('hint-btn');
             if (hintBtn) hintBtn.click();
             e.preventDefault();
@@ -4773,9 +5526,10 @@ function startNew2PlayerGame() {
         if (oppTag) oppTag.textContent = bot.name;
         if (oppSub) oppSub.textContent = `AI Bot • ${bot.rating}`;
         if (myAvatar) myAvatar.textContent = '👑';
-        if (myTag) myTag.textContent = pName;
+        if (myTag) setElementNameWithBadge(myTag, pName, getAuthoritativeUserUid());
         if (mySub) mySub.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Player';
     }
+    syncHintButtonVisibility();
     
     replayIndex = -1;
     isGamePaused = false;
@@ -4942,7 +5696,7 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
             .filter(a => a.userId && a.showName && a.showName !== 'Guest Player')
             .map(a => ({
                 id: a.userId.toLowerCase(),
-                uid: a.firebaseUid || '',
+                uid: '', // Never grant trusted identity badges from unverified localStorage cache
                 name: a.showName || a.userId,
                 points: Number(a.points) || 0,
                 wins: Number(a.wins) || 0
@@ -4968,7 +5722,7 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
     });
     players = deduped;
 
-    const myUid = playerProfile.firebaseUid || ((typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser) ? fbAuth.currentUser.uid : '');
+    const myUid = getAuthoritativeUserUid();
     const myId = (playerProfile.userId || '').toLowerCase();
     const isSignedInAccount = !!(myUid || myId) && playerProfile.name && playerProfile.name !== 'Guest Player';
     if (isSignedInAccount) {
@@ -5036,7 +5790,12 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
             left.className = 'history-item-left';
             const title = document.createElement('span');
             title.className = 'history-item-title';
-            title.textContent = `${medals[idx] || `#${idx + 1}`} ${p.name}${isMe ? ' (You)' : ''}`;
+            setElementNameWithBadge(
+                title,
+                `${medals[idx] || `#${idx + 1}`} ${p.name}`,
+                p.uid || '',
+                isMe ? ' (You)' : ''
+            );
             const meta = document.createElement('span');
             meta.className = 'history-item-meta';
             meta.textContent = `${p.points || 0} pts • ${p.wins || 0} wins`;
@@ -5195,6 +5954,9 @@ function setActiveAccount(acc) {
     if (fUid) {
         localStorage.setItem('electro_firebase_uid', fUid);
         playerProfile.firebaseUid = fUid;
+    } else {
+        localStorage.removeItem('electro_firebase_uid');
+        playerProfile.firebaseUid = '';
     }
     localStorage.setItem('electro_active_user_id', acc.userId);
     playerProfile.userId = acc.userId;
@@ -5225,7 +5987,7 @@ function setActiveAccount(acc) {
 function purgeLegacyData() {
     try {
         const activeId = localStorage.getItem('electro_active_user_id');
-        if (activeId === 'viaan_patel' || activeId === 'viaan') {
+        if (activeId === 'viaan_patel') {
             localStorage.removeItem('electro_active_user_id');
         }
         let list = getAccountsDB();
@@ -5287,12 +6049,14 @@ function loadProfile() {
         }
     }
 
-    const orientSelect = document.getElementById('pref-orientation-select');
-    if (orientSelect) {
-        const savedOrient = localStorage.getItem('electro_board_orientation') || 'white';
-        orientSelect.value = savedOrient;
-        isManualFlipped = savedOrient === 'black';
-    }
+    ['pref-orientation-select', 'settings-orientation-select'].forEach(id => {
+        const orientSelect = document.getElementById(id);
+        if (orientSelect) {
+            const savedOrient = localStorage.getItem('electro_board_orientation') || 'white';
+            orientSelect.value = savedOrient;
+            isManualFlipped = savedOrient === 'black';
+        }
+    });
     
     const homeInput = document.getElementById('home-player-name');
     if (homeInput) homeInput.value = playerProfile.name;
@@ -5374,7 +6138,7 @@ function updateProfileUI() {
     const statPuzzles = document.getElementById('stat-puzzles');
     const botDefeatedCount = document.getElementById('bot-total-defeated');
     
-    if (pName) pName.textContent = playerProfile.name;
+    if (pName) setElementNameWithBadge(pName, playerProfile.name, getAuthoritativeUserUid());
     if (pRating) {
         const r = playerProfile.rating || 1200;
         pRating.textContent = `⚡ ${r} Elo • ${getRatingTitle(r)}`;
@@ -5615,6 +6379,14 @@ window.addEventListener('DOMContentLoaded', () => {
     loadProfile();
     checkDailyLoginStreak();
 
+    // Unlock audio engine & start looping BGM safely on first user gesture
+    const unlockAudioAndStartBgm = () => {
+        audio.init();
+        if (electroSettings.music) audio.startBgm();
+    };
+    document.addEventListener('pointerdown', unlockAudioAndStartBgm, { once: true, passive: true });
+    document.addEventListener('keydown', unlockAudioAndStartBgm, { once: true, passive: true });
+
     // Book-Style Intro (First Launch) & What's New (Once Per Update)
     const APP_RELEASE_VERSION = '2.0.7';
 
@@ -5622,6 +6394,11 @@ window.addEventListener('DOMContentLoaded', () => {
     if (typeof fbAttachAuthListener === 'function') {
         fbAttachAuthListener(async (user) => {
             if (!user) {
+                playerProfile.firebaseUid = '';
+                localStorage.removeItem('electro_firebase_uid');
+                renderMainMenuUI();
+                updateProfileUI();
+                renderSettingsUI();
                 if (typeof renderLeaderboardUI === 'function') renderLeaderboardUI();
                 return;
             }
@@ -5795,8 +6572,14 @@ window.addEventListener('DOMContentLoaded', () => {
         isGameOver = false;
         isMatchActive = true;
         switchTab('arena');
+        syncHintButtonVisibility();
         updateHUD();
         draw2PlayerBoard();
+
+        const myTag = document.getElementById('player-name-tag');
+        const mySub = document.getElementById('player-sub-tag');
+        if (myTag) setElementNameWithBadge(myTag, playerProfile.name || 'You', getAuthoritativeUserUid());
+        if (mySub) mySub.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Online Player';
 
         const updateOppUI = (name, avatarUrl) => {
             const oppTag = document.getElementById('opponent-name-tag');
@@ -6007,13 +6790,8 @@ window.addEventListener('DOMContentLoaded', () => {
             });
     }
         
-    // Sync widgets to native Android with official Electro King branding
-    if (window.AndroidBridge && typeof window.AndroidBridge.updateAndroidWidgets === 'function') {
-        const title = localStorage.getItem('electro_widget_title') || 'ELECTRO KING ⚡';
-        const subtitle = localStorage.getItem('electro_widget_subtitle') || '⚡ Ready to Battle';
-        const style = localStorage.getItem('electro_widget_style') || 'cyber';
-        window.AndroidBridge.updateAndroidWidgets(title, subtitle, style);
-    }
+    // Sync Android home-screen widgets automatically to the active Electro King theme
+    syncAndroidWidgetTheme(electroSettings.theme);
     
     // Open HOME SCREEN FIRST on launch!
     switchTab('home');

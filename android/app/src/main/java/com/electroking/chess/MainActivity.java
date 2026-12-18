@@ -483,7 +483,7 @@ public class MainActivity extends AppCompatActivity {
             String js = "";
             switch (action) {
                 case "play_2p":
-                    js = "if (typeof switchTab === 'function') switchTab('home');";
+                    js = "if (typeof switchTab === 'function') switchTab('setup');";
                     break;
                 case "puzzle":
                     js = "if (typeof switchTab === 'function') switchTab('puzzles');";
@@ -500,7 +500,15 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         if (webView != null) {
-            webView.evaluateJavascript("if (typeof pauseGame === 'function') pauseGame();", null);
+            webView.evaluateJavascript("if (typeof pauseGame === 'function') pauseGame(); if (typeof onAndroidBackground === 'function') onAndroidBackground();", null);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) {
+            webView.evaluateJavascript("if (typeof onAndroidForeground === 'function') onAndroidForeground();", null);
         }
     }
 

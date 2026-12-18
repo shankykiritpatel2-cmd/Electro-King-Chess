@@ -26,6 +26,51 @@ let fbAuthStateCallback = null;
 let fbAuthUnsubscribe = null;
 
 /**
+ * Immutable Firebase Auth UID -> Official Identity Badge Allowlist
+ * Never relies on displayName, userId, email strings in DOM, localStorage, or user-editable fields.
+ */
+const TRUSTED_IDENTITY_BADGES = Object.freeze({
+    'neWJG4bt6BfNKb6mvuseml222yJ2': Object.freeze({
+        tier: 'owner',
+        shortLabel: 'OWNER',
+        symbol: '✓',
+        title: 'Official Owner — Noct Website Studios',
+        ariaLabel: 'Official Owner Account'
+    }),
+    'UAhjXSsqfqYOVzs9YnzARQSex3y1': Object.freeze({
+        tier: 'verified',
+        shortLabel: 'VERIFIED',
+        symbol: '✓',
+        title: 'Verified Electro King Account',
+        ariaLabel: 'Verified Electro King Account'
+    })
+});
+
+function getTrustedBadgeForUid(uid) {
+    if (typeof uid !== 'string' || !uid) return null;
+    const cleanUid = uid.trim();
+    if (!Object.prototype.hasOwnProperty.call(TRUSTED_IDENTITY_BADGES, cleanUid)) {
+        return null;
+    }
+    return TRUSTED_IDENTITY_BADGES[cleanUid];
+}
+
+if (typeof window !== 'undefined') {
+    try {
+        Object.defineProperty(window, 'TRUSTED_IDENTITY_BADGES', {
+            value: TRUSTED_IDENTITY_BADGES,
+            writable: false,
+            configurable: false
+        });
+        Object.defineProperty(window, 'getTrustedBadgeForUid', {
+            value: getTrustedBadgeForUid,
+            writable: false,
+            configurable: false
+        });
+    } catch (e) {}
+}
+
+/**
  * Maps Firebase technical error codes to clear, user-friendly diagnostics
  * while always logging the full technical details to the browser console.
  */
@@ -620,8 +665,9 @@ async function fbLoadLeaderboard(sortBy = 'points', maxResults = 50) {
         const seenUids = new Set();
         snap.forEach(doc => {
             const d = doc.data() || {};
-            const uid = d.uid || doc.id || '';
+            const uid = doc.id || '';
             if (!uid || seenUids.has(uid)) return;
+            if (d.uid && d.uid !== uid) return; // Reject tampered UID mismatch
             const cleanName = String(d.showName || d.userId || '').trim();
             if (!cleanName || cleanName === 'Guest Player') return;
             seenUids.add(uid);
@@ -664,16 +710,17 @@ async function fbSubmitContactMessage(payload) {
         throw new Error('Firebase service is offline. Please try again when connected.');
     }
     const docData = {
-        name: String(payload.name || '').trim(),
-        email: String(payload.email || '').trim(),
-        subject: String(payload.subject || '').trim(),
-        message: String(payload.message || '').trim(),
+        name: String(payload.name || '').trim().slice(0, 80),
+        email: String(payload.email || '').trim().slice(0, 120),
+        subject: String(payload.subject || '').trim().slice(0, 120),
+        message: String(payload.message || '').trim().slice(0, 2000),
         uid: (fbAuth && fbAuth.currentUser) ? fbAuth.currentUser.uid : 'guest',
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
     };
     const safeName = (docData.name || 'Player').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24) || 'Player';
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const customId = `${safeName}_${stamp}`;
+    const suffix = Math.random().toString(36).slice(2, 6);
+    const customId = `${safeName}_${stamp}_${suffix}`;
     await fbDb.collection('contactMessages').doc(customId).set(docData);
     fbLogEvent('contact_form_submitted', { messageId: customId });
     return customId;
