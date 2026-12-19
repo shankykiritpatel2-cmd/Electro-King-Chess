@@ -1510,8 +1510,18 @@
                 }).catch(() => {});
             } else {
                 window.addEventListener('load', () => {
-                    navigator.serviceWorker.register('sw.js')
-                        .then(reg => console.log('Service Worker registered successfully!', reg.scope))
+                    var hadController = !!navigator.serviceWorker.controller;
+                    navigator.serviceWorker.addEventListener('controllerchange', () => {
+                        if (hadController && !window.__ekSwReloading) {
+                            window.__ekSwReloading = true;
+                            window.location.reload();
+                        }
+                    });
+                    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+                        .then(reg => {
+                            console.log('Service Worker registered successfully!', reg.scope);
+                            if (typeof reg.update === 'function') reg.update().catch(() => {});
+                        })
                         .catch(err => console.log('Service Worker registration failed: ', err));
                 });
             }
