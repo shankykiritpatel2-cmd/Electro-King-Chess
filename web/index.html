@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=54">
+    <link rel="stylesheet" href="styles.css?v=55">
     <!-- PWA Manifest link -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
@@ -124,6 +124,35 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- HORIZONTAL PLAY CTA CARD -->
+                    <button type="button" class="home-play-cta-card" id="menu-card-play" title="Play Chess" aria-label="Play Chess" style="margin-bottom:12px;">
+                        <span class="home-play-circuit-bg" aria-hidden="true"></span>
+                        <img src="assets/neon-knight.png" alt="" class="home-play-knight left" aria-hidden="true">
+                        <span class="home-play-center">
+                            <svg class="home-play-swords-svg" viewBox="0 0 64 64" aria-hidden="true">
+                                <defs>
+                                    <linearGradient id="playSwordGold" x1="0" y1="0" x2="1" y2="1">
+                                        <stop offset="0%" stop-color="#fff8c5"/>
+                                        <stop offset="45%" stop-color="#ffe600"/>
+                                        <stop offset="100%" stop-color="#f59e0b"/>
+                                    </linearGradient>
+                                </defs>
+                                <g fill="url(#playSwordGold)" stroke="#fff7ae" stroke-width="0.8" stroke-linejoin="round">
+                                    <path d="M16 44 L47 11 L53 9 L51 15 L20 48 Z"/>
+                                    <path d="M13 38 L24 49 L21 51.5 L10.5 41 Z"/>
+                                    <path d="M9 51 L15 45 L18 48 L12 54 Z"/>
+                                    <circle cx="9.5" cy="53.5" r="2.6"/>
+                                    <path d="M48 44 L17 11 L11 9 L13 15 L44 48 Z"/>
+                                    <path d="M51 38 L40 49 L43 51.5 L53.5 41 Z"/>
+                                    <path d="M55 51 L49 45 L46 48 L52 54 Z"/>
+                                    <circle cx="54.5" cy="53.5" r="2.6"/>
+                                </g>
+                            </svg>
+                            <span class="home-play-cta-text">PLAY</span>
+                        </span>
+                        <img src="assets/neon-knight.png" alt="" class="home-play-knight right" aria-hidden="true">
+                    </button>
 
                     <!-- LAST 5 MATCHES -->
                     <div class="settings-card" style="margin-bottom:12px;">
@@ -915,9 +944,9 @@
 
         <!-- PERSISTENT STREAMLINED BOTTOM NAVIGATION DOCK (4 TABS - SETTINGS REMOVED FROM TAB BAR) -->
         <nav class="bottom-nav-dock">
-            <button class="nav-tab active" id="nav-btn-home" data-tab="home" title="Main Menu">
+            <button class="nav-tab active" id="nav-btn-home" data-tab="home" title="Home">
                 <span class="nav-icon">🏠</span>
-                <span class="nav-label">Menu</span>
+                <span class="nav-label">Home</span>
             </button>
             <button class="nav-tab" id="nav-btn-setup" data-tab="setup" title="Play Chess">
                 <span class="nav-icon">⚔️</span>
@@ -1470,7 +1499,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
     <script src="firebase-service.js?v=53"></script>
 
-    <script src="game.js?v=54"></script>
+    <script src="game.js?v=55"></script>
     <script>
         // Service Worker registration for PWA (skip & clean up on localhost dev servers)
         if ('serviceWorker' in navigator) {

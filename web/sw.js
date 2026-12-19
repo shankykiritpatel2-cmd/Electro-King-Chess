@@ -1,4 +1,4 @@
-const CACHE_NAME = 'electro-king-v212';
+const CACHE_NAME = 'electro-king-v213';
 const ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const ASSETS = [
   './manifest.json',
   './assets/icon_192.png',
   './assets/icon_512.png',
+  './assets/neon-knight.png',
   './assets/launchericon-48x48.png',
   './assets/launchericon-72x72.png',
   './assets/launchericon-96x96.png',
