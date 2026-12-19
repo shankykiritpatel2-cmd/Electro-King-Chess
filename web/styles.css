@@ -522,7 +522,9 @@ body {
     pointer-events: none;
     line-height: 1;
     z-index: 2;
-    opacity: 0.92;
+    color: #FFFFFF;
+    opacity: 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92), 0 0 4px rgba(0, 0, 0, 0.78);
 }
 
 .sq-coord-rank {
@@ -533,6 +535,7 @@ body {
 .sq-coord-file {
     bottom: 3px;
     right: 4px;
+    text-transform: uppercase;
 }
 
 .board-border.mini-border .sq-coord {
@@ -549,14 +552,10 @@ body {
     right: 3px;
 }
 
-.square.light .sq-coord {
-    color: rgba(8, 12, 24, 0.88);
-    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.22);
-}
-
+.square.light .sq-coord,
 .square.dark .sq-coord {
-    color: rgba(241, 245, 249, 0.86);
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+    color: #FFFFFF;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.94), 0 0 5px rgba(0, 0, 0, 0.8);
 }
 
 .square.check-square {
@@ -565,12 +564,17 @@ body {
     animation: check-flare 1.2s infinite;
 }
 
-.square.hint-from {
-    background-color: rgba(56, 189, 248, 0.45) !important;
+.square.hint-from,
+.square.hint-square {
+    background-color: rgba(0, 243, 255, 0.36) !important;
+    box-shadow: inset 0 0 0 3px #00f3ff, inset 0 0 16px rgba(0, 243, 255, 0.72) !important;
+    animation: hint-glow-from 1.2s ease-in-out infinite;
 }
 
 .square.hint-to {
-    background-color: rgba(34, 197, 94, 0.45) !important;
+    background-color: rgba(0, 245, 212, 0.38) !important;
+    box-shadow: inset 0 0 0 3px #00f5d4, inset 0 0 16px rgba(0, 245, 212, 0.75) !important;
+    animation: hint-glow-to 1.2s ease-in-out infinite;
 }
 
 /* Move dots and rings */
@@ -3982,4 +3986,81 @@ body,
     color: var(--primary-light);
     min-width: 34px;
     text-align: right;
+}
+
+/* v2.0.8 Hints, AI Opponent Badge & Custom Modals */
+@keyframes hint-glow-from {
+    0%, 100% { box-shadow: inset 0 0 0 3px #00f3ff, inset 0 0 14px rgba(0, 243, 255, 0.68); }
+    50% { box-shadow: inset 0 0 0 4px #67e8f9, inset 0 0 22px rgba(0, 243, 255, 0.92); }
+}
+
+@keyframes hint-glow-to {
+    0%, 100% { box-shadow: inset 0 0 0 3px #00f5d4, inset 0 0 14px rgba(0, 245, 212, 0.72); }
+    50% { box-shadow: inset 0 0 0 4px #5eead4, inset 0 0 22px rgba(0, 245, 212, 0.95); }
+}
+
+.ai-opponent-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(0, 243, 255, 0.1);
+    border: 1px solid rgba(0, 243, 255, 0.35);
+    color: #e2e8f0;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    margin-bottom: 8px;
+}
+
+.ai-opponent-pill strong {
+    color: #00f3ff;
+}
+
+.modal-status-msg {
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.4;
+    text-align: center;
+}
+
+.modal-status-msg.loading {
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    color: #7dd3fc;
+}
+
+.modal-status-msg.success {
+    background: rgba(0, 245, 212, 0.14);
+    border: 1px solid rgba(0, 245, 212, 0.45);
+    color: #5eead4;
+}
+
+.modal-status-msg.error {
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    color: #fca5a5;
+}
+
+.modal-btn-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+}
+
+.modal-btn-row > button {
+    flex: 1 1 120px;
+    min-height: 44px;
+}
+
+#import-key-input {
+    min-height: 82px;
+    resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.76rem;
+    line-height: 1.4;
 }

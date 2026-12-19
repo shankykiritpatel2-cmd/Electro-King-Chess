@@ -446,17 +446,25 @@ let playerProfile = {
 };
 
 const BOT_INFO = {
-    1: { name: 'Easy (Sparky)', title: 'Easy', elo: 600, icon: '⚡' },
-    2: { name: 'Medium (CyberKnight)', title: 'Medium', elo: 1200, icon: '🛡️' },
-    3: { name: 'Difficult (VoltQueen)', title: 'Difficult', elo: 1700, icon: '👑' },
-    4: { name: 'Hard (ElectroKing)', title: 'Hard', elo: 2200, icon: '🌌' }
+    1: { name: 'Rookie (600 Elo)', title: 'Novice', elo: 600, icon: '♟️' },
+    2: { name: 'Rook (1200 Elo)', title: 'Club Player', elo: 1200, icon: '♜' },
+    3: { name: 'Titan (1700 Elo)', title: 'Skilled', elo: 1700, icon: '🗿' },
+    4: { name: 'Magnus (2200 Elo)', title: 'Master', elo: 2200, icon: '👑' }
 };
 
 function getRatingTitle(elo) {
-    if (elo >= 2000) return 'Electro Grandmaster 🌌';
-    if (elo >= 1600) return 'Volt Master 👑';
-    if (elo >= 1200) return 'Electro Knight 🛡️';
-    return 'Spark Novice ⚡';
+    return typeof getEloRankInfo === 'function' ? getEloRankInfo(elo).title : 'Learner';
+}
+
+function normalizeMatchResult(rawResult) {
+    const r = String(rawResult || '').trim().toLowerCase();
+    if (r === 'win' || r === 'victory' || r === 'won') {
+        return { key: 'win', label: 'WIN', badgeClass: 'win' };
+    }
+    if (r === 'loss' || r === 'defeat' || r === 'lose' || r === 'lost') {
+        return { key: 'loss', label: 'DEFEAT', badgeClass: 'loss' };
+    }
+    return { key: 'draw', label: 'DRAW', badgeClass: 'draw' };
 }
 
 function recordMatchHistory(opponent, result, moves) {
@@ -464,12 +472,13 @@ function recordMatchHistory(opponent, result, moves) {
         let historyList = JSON.parse(localStorage.getItem('electro_game_history') || '[]');
         const today = new Date();
         const dateStr = today.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+        const norm = normalizeMatchResult(result);
         historyList.unshift({
             opponent: opponent || 'Opponent',
-            result: result || 'Completed',
+            result: norm.label,
             moves: moves || 1,
             date: dateStr,
-            mode: gameMode === 'ai' ? 'vs Computer' : 'Pass & Play'
+            mode: gameMode === 'ai' ? 'vs Computer' : (gameMode === 'online' ? 'Online Match' : 'Pass & Play')
         });
         if (historyList.length > 20) historyList = historyList.slice(0, 20);
         localStorage.setItem('electro_game_history', JSON.stringify(historyList));
@@ -479,8 +488,9 @@ function recordMatchHistory(opponent, result, moves) {
 }
 
 function onMatchConcluded(result, opponentName, moveCount) {
+    const norm = normalizeMatchResult(result);
     playerProfile.matches = (playerProfile.matches || 0) + 1;
-    if (result === 'win') {
+    if (norm.key === 'win') {
         playerProfile.wins = (playerProfile.wins || 0) + 1;
         playerProfile.currentStreak = (playerProfile.currentStreak || 0) + 1;
         if (playerProfile.currentStreak > (playerProfile.bestStreak || 0)) {
@@ -492,10 +502,10 @@ function onMatchConcluded(result, opponentName, moveCount) {
             if (!playerProfile.botRecords[difficulty]) playerProfile.botRecords[difficulty] = { w: 0, l: 0, d: 0 };
             playerProfile.botRecords[difficulty].w = (playerProfile.botRecords[difficulty].w || 0) + 1;
         }
-        recordMatchHistory(opponentName, 'Victory', moveCount);
+        recordMatchHistory(opponentName, 'WIN', moveCount);
         audio.victory();
         triggerHaptic('victory');
-    } else if (result === 'loss') {
+    } else if (norm.key === 'loss') {
         playerProfile.losses = (playerProfile.losses || 0) + 1;
         playerProfile.currentStreak = 0;
         playerProfile.rating = Math.max(400, (playerProfile.rating || 1200) - 16);
@@ -504,7 +514,7 @@ function onMatchConcluded(result, opponentName, moveCount) {
             if (!playerProfile.botRecords[difficulty]) playerProfile.botRecords[difficulty] = { w: 0, l: 0, d: 0 };
             playerProfile.botRecords[difficulty].l = (playerProfile.botRecords[difficulty].l || 0) + 1;
         }
-        recordMatchHistory(opponentName, 'Defeat', moveCount);
+        recordMatchHistory(opponentName, 'DEFEAT', moveCount);
         audio.defeat();
         triggerHaptic('check');
     } else {
@@ -514,10 +524,11 @@ function onMatchConcluded(result, opponentName, moveCount) {
             if (!playerProfile.botRecords[difficulty]) playerProfile.botRecords[difficulty] = { w: 0, l: 0, d: 0 };
             playerProfile.botRecords[difficulty].d = (playerProfile.botRecords[difficulty].d || 0) + 1;
         }
-        recordMatchHistory(opponentName, 'Draw', moveCount);
+        recordMatchHistory(opponentName, 'DRAW', moveCount);
         triggerHaptic('move');
     }
     saveProfile();
+    if (typeof updateProfileUI === 'function') updateProfileUI();
     checkAndUnlockAchievements();
 }
 
@@ -715,28 +726,63 @@ let botSide = 'black';
 let aiElo = parseInt(localStorage.getItem('electro_ai_elo') || '800', 10);
 let difficulty = aiElo < 600 ? 1 : (aiElo < 1300 ? 2 : (aiElo < 2000 ? 3 : 4));
 
+function getAiOpponentProfile(elo) {
+    const e = Math.max(100, Math.min(2800, parseInt(elo, 10) || 800));
+    if (e < 300) return { name: 'Sparky', icon: '⚡', elo: e };
+    if (e < 500) return { name: 'Blitz', icon: '⚡', elo: e };
+    if (e < 700) return { name: 'Rookie', icon: '♟️', elo: e };
+    if (e < 900) return { name: 'Knight', icon: '♞', elo: e };
+    if (e < 1100) return { name: 'Bishop', icon: '♝', elo: e };
+    if (e < 1300) return { name: 'Rook', icon: '♜', elo: e };
+    if (e < 1500) return { name: 'Shadow', icon: '🌑', elo: e };
+    if (e < 1700) return { name: 'Phantom', icon: '👻', elo: e };
+    if (e < 1900) return { name: 'Titan', icon: '🗿', elo: e };
+    if (e < 2100) return { name: 'Vortex', icon: '🌀', elo: e };
+    if (e < 2300) return { name: 'Magnus', icon: '👑', elo: e };
+    if (e < 2500) return { name: 'Checkmate', icon: '⚔️', elo: e };
+    if (e < 2700) return { name: 'Nemesis', icon: '🔥', elo: e };
+    return { name: 'Grandmaster', icon: '🌌', elo: e };
+}
+
 function getEloRankInfo(elo) {
     const e = Math.max(100, Math.min(2800, parseInt(elo, 10) || 800));
     let title = 'Beginner';
-    if (e >= 2400) title = 'Grandmaster';
-    else if (e >= 2000) title = 'Master';
-    else if (e >= 1600) title = 'Expert';
-    else if (e >= 1200) title = 'Intermediate';
-    else if (e >= 800) title = 'Club Player';
-    else if (e >= 400) title = 'Novice';
+    if (e >= 2800) title = 'Elite Grandmaster';
+    else if (e >= 2600) title = 'Grandmaster';
+    else if (e >= 2400) title = 'International Master';
+    else if (e >= 2200) title = 'Master';
+    else if (e >= 2000) title = 'Candidate Master';
+    else if (e >= 1800) title = 'Expert';
+    else if (e >= 1600) title = 'Skilled';
+    else if (e >= 1400) title = 'Advanced';
+    else if (e >= 1200) title = 'Club Player';
+    else if (e >= 1000) title = 'Intermediate';
+    else if (e >= 800) title = 'Learner';
+    else if (e >= 600) title = 'Novice';
 
+    const bot = getAiOpponentProfile(e);
     const ratio = (e - 100) / 2700;
     const skill = Math.round(ratio * 20);
     const depth = Math.max(1, Math.round(1 + ratio * 13));
     const movetime = Math.round(150 + ratio * 1050);
-    return { elo: e, title, skill, depth, movetime };
+    return { elo: e, title, botName: bot.name, botIcon: bot.icon, skill, depth, movetime };
 }
-let playerNames = { white: playerProfile.name, black: 'CyberKnight 🛡️' };
+
+let activeBotIdentity = getAiOpponentProfile(aiElo);
+let playerNames = { white: playerProfile.name, black: activeBotIdentity.name };
 let isGameOver = false;
 let isGamePaused = false;
 let isMatchActive = false;
 let pendingPromotion = null;
 let activeHint = null;
+let activeHintTimer = null;
+let halfmoveClock = 0;
+let positionHistoryCounts = Object.create(null);
+let lastClaimableDrawPromptPly = -999;
+let lastAiDrawOfferPly = -999;
+let aiDrawOfferCount = 0;
+let pendingAiDrawOffer = false;
+let lastOnlineDeclinedOfferToken = '';
 let clockInterval = null;
 let clockTimes = { white: 0, black: 0 };
 let matchClockLimit = 0; // Default: 0 = NONE (Untimed!)
@@ -744,10 +790,10 @@ let moveHistoryNotation = [];
 let aiMoveTimeout = null;
 
 const BOT_PERSONALITIES = {
-    1: { name: 'Sparky ⚡', rating: '~600 Elo', icon: '⚡' },
-    2: { name: 'CyberKnight 🛡️', rating: '~1200 Elo', icon: '🛡️' },
-    3: { name: 'VoltQueen 👑', rating: '~1700 Elo', icon: '👑' },
-    4: { name: 'ElectroKing 🌌', rating: '~2200 Elo', icon: '🌌' }
+    1: { name: 'Rookie', rating: '~600 Elo', icon: '♟️' },
+    2: { name: 'Rook', rating: '~1200 Elo', icon: '♜' },
+    3: { name: 'Titan', rating: '~1700 Elo', icon: '🗿' },
+    4: { name: 'Magnus', rating: '~2200 Elo', icon: '👑' }
 };
 
 // Puzzles & Openings State
@@ -759,7 +805,188 @@ let openingStep = 0;
 // 1. BOARD INITIALIZATION & CORE 2-PLAYER ENGINE
 // =========================================================
 
+function clearActiveHint(redraw = false) {
+    if (activeHintTimer) {
+        clearTimeout(activeHintTimer);
+        activeHintTimer = null;
+    }
+    const hadHint = activeHint !== null;
+    activeHint = null;
+    if (redraw && hadHint) {
+        draw2PlayerBoard();
+    }
+}
+
+function getPositionRepetitionKey(b, activeTurn, epTarget = null) {
+    let key = '';
+    for (let r = 0; r < 8; r++) {
+        let empty = 0;
+        for (let c = 0; c < 8; c++) {
+            const p = b[r][c];
+            if (!p) {
+                empty++;
+            } else {
+                if (empty > 0) { key += empty; empty = 0; }
+                key += p.color === 'white' ? p.type.toUpperCase() : p.type.toLowerCase();
+            }
+        }
+        if (empty > 0) key += empty;
+        if (r < 7) key += '/';
+    }
+    let castling = '';
+    if (b[7][4] && b[7][4].type === 'k' && b[7][4].color === 'white' && !b[7][4].hasMoved) {
+        if (b[7][7] && b[7][7].type === 'r' && b[7][7].color === 'white' && !b[7][7].hasMoved) castling += 'K';
+        if (b[7][0] && b[7][0].type === 'r' && b[7][0].color === 'white' && !b[7][0].hasMoved) castling += 'Q';
+    }
+    if (b[0][4] && b[0][4].type === 'k' && b[0][4].color === 'black' && !b[0][4].hasMoved) {
+        if (b[0][7] && b[0][7].type === 'r' && b[0][7].color === 'black' && !b[0][7].hasMoved) castling += 'k';
+        if (b[0][0] && b[0][0].type === 'r' && b[0][0].color === 'black' && !b[0][0].hasMoved) castling += 'q';
+    }
+    const epStr = epTarget ? `${String.fromCharCode(97 + epTarget.c)}${8 - epTarget.r}` : '-';
+    return `${key} ${activeTurn === 'black' ? 'b' : 'w'} ${castling || '-'} ${epStr}`;
+}
+
+function isInsufficientMatingMaterial(b) {
+    let whiteMinors = 0;
+    let blackMinors = 0;
+    let whiteBishopColor = null;
+    let blackBishopColor = null;
+    let whiteBishops = 0;
+    let blackBishops = 0;
+
+    for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+            const p = b[r][c];
+            if (!p || p.type === 'k') continue;
+            // Any Pawn, Rook, or Queen (e.g., 5 Queens vs 1 King) always has sufficient mating material
+            if (p.type === 'p' || p.type === 'r' || p.type === 'q') return false;
+            if (p.color === 'white') {
+                whiteMinors++;
+                if (p.type === 'b') { whiteBishops++; whiteBishopColor = (r + c) % 2; }
+            } else {
+                blackMinors++;
+                if (p.type === 'b') { blackBishops++; blackBishopColor = (r + c) % 2; }
+            }
+        }
+    }
+
+    if (whiteMinors === 0 && blackMinors === 0) return true; // K vs K
+    if ((whiteMinors <= 1 && blackMinors === 0) || (blackMinors <= 1 && whiteMinors === 0)) return true; // K+B vs K or K+N vs K
+    if (whiteMinors === 1 && blackMinors === 1 && whiteBishops === 1 && blackBishops === 1 && whiteBishopColor === blackBishopColor) {
+        return true; // K+B vs K+B on same-colored squares
+    }
+    return false;
+}
+
+function hasSideMatingMaterial(side, b) {
+    let minors = 0;
+    for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+            const p = b[r][c];
+            if (!p || p.color !== side || p.type === 'k') continue;
+            if (p.type === 'p' || p.type === 'r' || p.type === 'q') return true;
+            minors++;
+        }
+    }
+    return minors >= 2;
+}
+
+function getOpponentNameForHistory() {
+    if (gameMode === 'ai') {
+        return playerNames[botSide] || activeBotIdentity.name || getAiOpponentProfile(aiElo).name;
+    }
+    if (gameMode === 'online') {
+        const oppSide = onlineMySide === 'white' ? 'black' : 'white';
+        return playerNames[oppSide] || 'Online Friend';
+    }
+    const oppSide = turn === 'white' ? 'black' : 'white';
+    return playerNames[oppSide] || 'Player 2';
+}
+
+function concludeMatchAsDraw(message) {
+    if (isGameOver) return;
+    isGameOver = true;
+    isMatchActive = false;
+    pendingAiDrawOffer = false;
+    clearActiveHint(false);
+    stopClock();
+    const oppName = getOpponentNameForHistory();
+    showGameOverModal(message || 'Draw! The match ended in a draw. 🤝', 'Draw');
+    onMatchConcluded('draw', oppName, history.length);
+}
+
+function computeHintMove(color, b) {
+    const legals = getAllLegalMoves(color, b);
+    if (!legals || legals.length === 0) return null;
+    try {
+        if (typeof aiRootSearch === 'function') {
+            const scored = aiRootSearch(cloneBoard(b), color, 2, true);
+            if (scored && scored.length > 0 && scored[0] && scored[0].m) {
+                const candidate = scored[0].m;
+                const matched = legals.find(m =>
+                    m.from.r === candidate.from.r &&
+                    m.from.c === candidate.from.c &&
+                    m.to.r === candidate.to.r &&
+                    m.to.c === candidate.to.c
+                );
+                if (matched && b[matched.from.r] && b[matched.from.r][matched.from.c]) {
+                    return matched;
+                }
+            }
+        }
+    } catch (e) {}
+    return legals[0];
+}
+
+function shouldAiOfferDraw() {
+    if (gameMode !== 'ai' || isGameOver || isGamePaused || turn !== botSide) return false;
+    if (pendingAiDrawOffer || aiDrawOfferCount >= 2) return false;
+    if (history.length - lastAiDrawOfferPly < 16) return false;
+
+    const currentEp = getEnPassantTargetFromMove(lastMove);
+    const posKey = getPositionRepetitionKey(board, turn, currentEp);
+    const repCount = positionHistoryCounts[posKey] || 1;
+    const isClaimableFide = repCount >= 3 || halfmoveClock >= 100;
+    if (!isClaimableFide && history.length < 30) return false;
+
+    const vals = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+    let matDiff = 0; // positive = AI ahead
+    for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+            const p = board[r][c];
+            if (p) matDiff += (p.color === botSide ? 1 : -1) * (vals[p.type] || 0);
+        }
+    }
+    // Never offer draw when either side has decisive winning material (e.g. 5 Queens vs 1 King)
+    if (!isClaimableFide && Math.abs(matDiff) > 150) return false;
+    if (isClaimableFide && matDiff < -200) return false; // Human clearly winning on board shouldn't be badgered
+
+    let evalCp = matDiff;
+    try {
+        if (typeof aiEvaluatePosition === 'function') {
+            evalCp = aiEvaluatePosition(board, botSide);
+        }
+    } catch (e) {}
+
+    if (isKingInCheck('white', board) || isKingInCheck('black', board)) return false;
+    if (isClaimableFide) return Math.abs(evalCp) <= 150;
+    return Math.abs(matDiff) <= 100 && Math.abs(evalCp) <= 60;
+}
+
+function triggerAiDrawOfferModal() {
+    pendingAiDrawOffer = true;
+    lastAiDrawOfferPly = history.length;
+    aiDrawOfferCount++;
+    const drawRespondModal = document.getElementById('draw-respond-modal');
+    const titleEl = document.getElementById('draw-respond-title');
+    const descEl = document.getElementById('draw-respond-desc');
+    if (titleEl) titleEl.textContent = 'DRAW OFFER 🤝';
+    if (descEl) descEl.textContent = 'Your opponent is offering a draw. Do you accept?';
+    if (drawRespondModal) drawRespondModal.classList.remove('hidden');
+}
+
 function init2PlayerBoard() {
+    clearActiveHint(false);
     board = Array(8).fill(null).map(() => Array(8).fill(null));
     
     const backRow = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
@@ -769,6 +996,14 @@ function init2PlayerBoard() {
         board[6][c] = { type: 'p', color: 'white', hasMoved: false };
         board[7][c] = { type: backRow[c], color: 'white', hasMoved: false };
     }
+    halfmoveClock = 0;
+    positionHistoryCounts = Object.create(null);
+    positionHistoryCounts[getPositionRepetitionKey(board, 'white', null)] = 1;
+    lastClaimableDrawPromptPly = -999;
+    lastAiDrawOfferPly = -999;
+    aiDrawOfferCount = 0;
+    pendingAiDrawOffer = false;
+    lastOnlineDeclinedOfferToken = '';
 }
 
 function cloneBoard(b) {
@@ -1034,8 +1269,13 @@ function draw2PlayerBoard() {
             if (kingInCheckPos && kingInCheckPos.r === r && kingInCheckPos.c === c) {
                 sq.classList.add('check-danger');
             }
-            if (activeHint && activeHint.r === r && activeHint.c === c) {
-                sq.classList.add('hint-square');
+            if (activeHint) {
+                if (activeHint.from && activeHint.from.r === r && activeHint.from.c === c) {
+                    sq.classList.add('hint-from');
+                }
+                if (activeHint.to && activeHint.to.r === r && activeHint.to.c === c) {
+                    sq.classList.add('hint-to');
+                }
             }
             
             // Coordinates on board edge
@@ -1263,16 +1503,20 @@ function checkDailyLoginStreak() {
 function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = false) {
     const movingPiece = board[from.r][from.c];
     if (!movingPiece) return;
+    clearActiveHint(false);
     
     const isEpCapture = !!(to.isEnPassant || (movingPiece.type === 'p' && from.c !== to.c && !board[to.r][to.c]));
     const capturedPiece = board[to.r][to.c] || (isEpCapture ? board[from.r][to.c] : null);
+    const prevPosKey = getPositionRepetitionKey(board, turn, getEnPassantTargetFromMove(lastMove));
     
     history.push({
         board: cloneBoard(board),
         turn,
         lastMove,
         captured: { white: [...captured.white], black: [...captured.black] },
-        clockTimes: { ...clockTimes }
+        clockTimes: { ...clockTimes },
+        halfmoveClock,
+        posKey: prevPosKey
     });
     
     // Sparkle FX on landing square
@@ -1323,9 +1567,15 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
     }
     
     lastMove = { from, to, piece: finalPiece };
+    halfmoveClock = (movingPiece.type === 'p' || capturedPiece !== null) ? 0 : (halfmoveClock + 1);
     addMoveHistoryNotation(from, to, finalPiece, capturedPiece !== null);
     
     turn = turn === 'white' ? 'black' : 'white';
+    const nextEp = getEnPassantTargetFromMove(lastMove);
+    const currentPosKey = getPositionRepetitionKey(board, turn, nextEp);
+    positionHistoryCounts[currentPosKey] = (positionHistoryCounts[currentPosKey] || 0) + 1;
+    const currentRepCount = positionHistoryCounts[currentPosKey];
+
     updateHUD();
     draw2PlayerBoard();
     
@@ -1337,6 +1587,7 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
     const nextLegals = getAllLegalMoves(turn, board);
     if (nextLegals.length === 0) {
         isGameOver = true;
+        isMatchActive = false;
         stopClock();
         if (isKingInCheck(turn, board)) {
             const winner = turn === 'white' ? 'black' : 'white';
@@ -1350,20 +1601,35 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
                 showGameOverModal(`Checkmate! ${winnerName} reigns victorious!`, winnerName);
             }, 650);
             
-            if (winner === playerSide) {
-                onMatchConcluded('win', playerNames[botSide || 'black'], history.length);
-            } else {
-                onMatchConcluded('loss', playerNames[botSide || 'black'], history.length);
-            }
+            const oppName = getOpponentNameForHistory();
+            const isHumanWin = gameMode === 'online' ? (winner === onlineMySide) : (winner === playerSide);
+            onMatchConcluded(isHumanWin ? 'win' : 'loss', oppName, history.length);
         } else {
-            showGameOverModal('Stalemate! The match ends in a draw.', 'Draw');
-            onMatchConcluded('draw', playerNames[botSide || 'black'], history.length);
+            concludeMatchAsDraw('Stalemate! The match ends in a draw.');
         }
         return;
     }
+
+    if (isInsufficientMatingMaterial(board)) {
+        concludeMatchAsDraw('Draw by insufficient mating material! Neither army can force checkmate.');
+        return;
+    }
+    if (currentRepCount >= 5) {
+        concludeMatchAsDraw('Automatic Draw by fivefold repetition!');
+        return;
+    }
+    if (halfmoveClock >= 150) {
+        concludeMatchAsDraw('Automatic Draw by the 75-move rule!');
+        return;
+    }
+    if ((currentRepCount >= 3 || halfmoveClock >= 100) && (history.length - lastClaimableDrawPromptPly >= 4) && (gameMode !== 'ai' || turn === playerSide)) {
+        lastClaimableDrawPromptPly = history.length;
+        const reasonLabel = currentRepCount >= 3 ? 'Threefold repetition' : 'Fifty-move rule';
+        showToast(`🤝 ${reasonLabel} reached! You may claim a Draw using the Draw button.`, 'info', 4500);
+    }
     
     if (gameMode === 'ai' && turn === botSide && !isGameOver) {
-        aiMoveTimeout = setTimeout(make2PlayerAIMove, 450);
+        aiMoveTimeout = setTimeout(() => make2PlayerAIMove(false), 450);
     }
 }
 
@@ -1698,8 +1964,9 @@ function boardToFen(b, activeTurn, epTarget = undefined) {
     const ep = epTarget === undefined ? (b === board ? getEnPassantTargetFromMove(lastMove) : null) : epTarget;
     const epStr = ep ? `${String.fromCharCode(97 + ep.c)}${8 - ep.r}` : '-';
     const turnChar = activeTurn === 'white' ? 'w' : 'b';
+    const hm = (b === board && typeof halfmoveClock === 'number') ? halfmoveClock : 0;
     const fullMove = Math.max(1, Math.floor((history ? history.length : 0) / 2) + 1);
-    return `${fen} ${turnChar} ${castling} ${epStr} 0 ${fullMove}`;
+    return `${fen} ${turnChar} ${castling} ${epStr} ${hm} ${fullMove}`;
 }
 
 let sfWorker = null;
@@ -1746,8 +2013,12 @@ function resetStockfishGame() {
     }
 }
 
-function make2PlayerAIMove() {
-    if (isGameOver || isGamePaused || turn !== botSide) return;
+function make2PlayerAIMove(skipDrawOfferCheck = false) {
+    if (isGameOver || isGamePaused || pendingAiDrawOffer || turn !== botSide) return;
+    if (!skipDrawOfferCheck && shouldAiOfferDraw()) {
+        triggerAiDrawOfferModal();
+        return;
+    }
     const allMoves = getAllLegalMoves(botSide, board);
     if (allMoves.length === 0) return;
 
@@ -1803,23 +2074,6 @@ function addMoveHistoryNotation(from, to, piece, isCapture) {
     
     moveHistoryNotation.push(notation);
     renderMoveHistoryChips();
-
-    // Check for 10 identical moves (5 repetitions of the same 2-ply cycle)
-    const len = moveHistoryNotation.length;
-    if (len >= 10 && !isGameOver) {
-        const isTenIdentical =
-            moveHistoryNotation[len - 1] === moveHistoryNotation[len - 5] &&
-            moveHistoryNotation[len - 2] === moveHistoryNotation[len - 6] &&
-            moveHistoryNotation[len - 5] === moveHistoryNotation[len - 9] &&
-            moveHistoryNotation[len - 6] === moveHistoryNotation[len - 10];
-        if (isTenIdentical) {
-            const drawModalEl = document.getElementById('draw-modal');
-            const drawDescEl = document.getElementById('draw-modal-desc');
-            if (drawDescEl) drawDescEl.textContent = '10 identical moves detected! Would you like to declare a Draw?';
-            if (drawModalEl) drawModalEl.classList.remove('hidden');
-            showToast('🤝 10 identical moves! You can declare a Draw.', 'info', 5000);
-        }
-    }
 }
 
 function renderMoveHistoryChips() {
@@ -1984,11 +2238,18 @@ function resumeClockTicker() {
         
         if (clockTimes[turn] <= 0) {
             stopClock();
-            isGameOver = true;
             const winner = turn === 'white' ? 'black' : 'white';
             const winnerName = playerNames[winner];
-            showGameOverModal(`Time expired! ${winnerName} wins on time!`, winnerName);
-            audio.defeat();
+            if (!hasSideMatingMaterial(winner, board)) {
+                concludeMatchAsDraw(`Time expired, but ${winnerName} lacks mating material — Draw!`);
+            } else {
+                isGameOver = true;
+                isMatchActive = false;
+                showGameOverModal(`Time expired! ${winnerName} wins on time!`, winnerName);
+                const oppName = getOpponentNameForHistory();
+                const isHumanWin = gameMode === 'online' ? (winner === onlineMySide) : (winner === playerSide);
+                onMatchConcluded(isHumanWin ? 'win' : 'loss', oppName, history.length);
+            }
         }
     }, 1000);
 }
@@ -3638,6 +3899,9 @@ function renderSettingsUI() {
 
 function switchTab(tabId) {
     currentTab = tabId;
+    if (tabId !== 'arena' && tabId !== 'battle') {
+        clearActiveHint(false);
+    }
     
     document.querySelectorAll('.tab-screen').forEach(s => s.classList.remove('active'));
     document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
@@ -3873,15 +4137,21 @@ function setupEventListeners() {
     }
     const eloSlider = document.getElementById('ai-elo-slider');
     const eloDisplay = document.getElementById('ai-elo-display');
+    const botBadgeEl = document.getElementById('ai-bot-name-badge');
     const randomEloBtn = document.getElementById('ai-random-elo-btn');
 
     const updateAiEloUI = (newElo) => {
         const info = getEloRankInfo(newElo);
         aiElo = info.elo;
         difficulty = aiElo < 600 ? 1 : (aiElo < 1300 ? 2 : (aiElo < 2000 ? 3 : 4));
+        activeBotIdentity = { name: info.botName, icon: info.botIcon, elo: info.elo };
         localStorage.setItem('electro_ai_elo', String(aiElo));
         if (eloSlider) eloSlider.value = String(aiElo);
         if (eloDisplay) eloDisplay.textContent = `${aiElo} Elo • ${info.title}`;
+        if (botBadgeEl) botBadgeEl.innerHTML = `${info.botIcon} Opponent: <strong>${info.botName}</strong>`;
+        document.querySelectorAll('.ai-preset-btn').forEach(btn => {
+            btn.classList.toggle('active', parseInt(btn.dataset.elo, 10) === aiElo);
+        });
     };
 
     if (eloSlider) {
@@ -3897,7 +4167,7 @@ function setupEventListeners() {
             updateAiEloUI(randElo);
             if (typeof showToast === 'function') {
                 const info = getEloRankInfo(randElo);
-                showToast(`🎲 Random Opponent: ${randElo} Elo (${info.title})`);
+                showToast(`🎲 Random Opponent: ${info.botName} — ${randElo} Elo (${info.title})`);
             }
         });
     }
@@ -3907,13 +4177,15 @@ function setupEventListeners() {
     const homeStartBtn = document.getElementById('home-start-btn');
     if (homeStartBtn) {
         homeStartBtn.addEventListener('click', () => {
-            // Save player name
+            // Save custom player name (never let stale "Guest Player" overwrite a signed-in profile name)
             const nameInput = document.getElementById('home-player-name');
             const customName = nameInput?.value?.trim();
-            if (customName) {
+            if (customName && (customName !== 'Guest Player' || !playerProfile.userId)) {
                 playerProfile.name = customName;
                 saveProfile();
-            refreshDailyPuzzlesUI();
+                refreshDailyPuzzlesUI();
+            } else if (nameInput && playerProfile.name && playerProfile.name !== 'Guest Player') {
+                nameInput.value = playerProfile.name;
             }
             
             // Switch to Arena tab and start match
@@ -3944,30 +4216,32 @@ function setupEventListeners() {
             }
             if (replayIndex !== -1) returnToLiveGame();
             
+            clearActiveHint(false);
             if (aiMoveTimeout) {
                 clearTimeout(aiMoveTimeout);
                 aiMoveTimeout = null;
             }
             
+            const revertOneSnapshot = () => {
+                const curKey = getPositionRepetitionKey(board, turn, getEnPassantTargetFromMove(lastMove));
+                if (positionHistoryCounts[curKey] > 0) positionHistoryCounts[curKey]--;
+                const prev = history.pop();
+                if (!prev) return;
+                board = prev.board;
+                turn = prev.turn;
+                lastMove = prev.lastMove;
+                captured = prev.captured;
+                clockTimes = prev.clockTimes;
+                halfmoveClock = typeof prev.halfmoveClock === 'number' ? prev.halfmoveClock : 0;
+                if (moveHistoryNotation.length > 0) moveHistoryNotation.pop();
+            };
+
             // In vs AI mode: if it's player's turn, undo both AI and player moves
             if (gameMode === 'ai' && history.length >= 2 && turn === playerSide) {
-                history.pop();
-                if (moveHistoryNotation.length > 0) moveHistoryNotation.pop();
-                const prev = history.pop();
-                board = prev.board;
-                turn = prev.turn;
-                lastMove = prev.lastMove;
-                captured = prev.captured;
-                clockTimes = prev.clockTimes;
-                if (moveHistoryNotation.length > 0) moveHistoryNotation.pop();
+                revertOneSnapshot();
+                revertOneSnapshot();
             } else {
-                const prev = history.pop();
-                board = prev.board;
-                turn = prev.turn;
-                lastMove = prev.lastMove;
-                captured = prev.captured;
-                clockTimes = prev.clockTimes;
-                if (moveHistoryNotation.length > 0) moveHistoryNotation.pop();
+                revertOneSnapshot();
             }
             
             renderMoveHistoryChips();
@@ -3988,19 +4262,37 @@ function setupEventListeners() {
                 return;
             }
             if (isGameOver || isGamePaused) return;
-            const legals = getAllLegalMoves(turn, board);
-            if (legals.length > 0) {
-                const m = legals[Math.floor(Math.random() * legals.length)];
-                activeHint = m.from;
-                draw2PlayerBoard();
-                audio.powerup();
-                triggerHaptic('move');
-                showToast('💡 Hint: Consider moving the highlighted piece!');
-                setTimeout(() => {
-                    activeHint = null;
-                    draw2PlayerBoard();
-                }, 3000);
+            if (gameMode === 'ai' && turn === botSide) {
+                showToast('⏳ Wait for your turn to request a hint.', 'info', 1800);
+                return;
             }
+            if (replayIndex !== -1) returnToLiveGame();
+
+            const suggested = computeHintMove(turn, board);
+            if (!suggested || !suggested.from || !suggested.to || !board[suggested.from.r] || !board[suggested.from.r][suggested.from.c]) {
+                clearActiveHint(true);
+                showToast('⚠️ No legal moves are available from this position.', 'warning');
+                return;
+            }
+
+            const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+            const ranks = ['8', '7', '6', '5', '4', '3', '2', '1'];
+            const pieceNames = { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' };
+            const pieceObj = board[suggested.from.r][suggested.from.c];
+            const pieceLabel = pieceNames[pieceObj.type] || 'Piece';
+            const fromSq = `${files[suggested.from.c]}${ranks[suggested.from.r]}`;
+            const toSq = `${files[suggested.to.c]}${ranks[suggested.to.r]}`;
+
+            clearActiveHint(false);
+            activeHint = { from: { r: suggested.from.r, c: suggested.from.c }, to: { r: suggested.to.r, c: suggested.to.c } };
+            selectedSquare = null;
+            draw2PlayerBoard();
+            audio.powerup();
+            triggerHaptic('move');
+            showToast(`💡 Hint: Move ${pieceLabel} from ${fromSq} to ${toSq}`, 'info', 4200);
+            activeHintTimer = setTimeout(() => {
+                clearActiveHint(true);
+            }, 4500);
         });
     }
     
@@ -4016,6 +4308,12 @@ function setupEventListeners() {
     if (drawBtn) {
         drawBtn.addEventListener('click', () => {
             if (isGameOver || isGamePaused) return;
+            const drawDescEl = document.getElementById('draw-modal-desc');
+            if (drawDescEl) {
+                drawDescEl.textContent = gameMode === 'ai'
+                    ? `Propose a draw to ${playerNames[botSide] || activeBotIdentity.name}?`
+                    : 'Propose a draw to end this match peacefully.';
+            }
             if (drawModal) drawModal.classList.remove('hidden');
         });
     }
@@ -4030,38 +4328,42 @@ function setupEventListeners() {
             if (isGameOver || isGamePaused) return;
             
             if (gameMode === 'online' && onlineRoomCode && typeof fbDb !== 'undefined' && fbDb) {
-                fbDb.collection('rooms').doc(String(onlineRoomCode)).update({ drawOfferBy: onlineMySide }).catch(() => {});
+                fbDb.collection('rooms').doc(String(onlineRoomCode)).update({
+                    drawOfferBy: onlineMySide,
+                    drawOfferTs: Date.now()
+                }).catch(() => {});
                 showToast('🤝 Draw offer sent to your opponent!', 'info', 4000);
                 return;
             }
             if (gameMode === 'ai') {
-                const vals = { p: 1, n: 3, b: 3.1, r: 5, q: 9, k: 0 };
-                let score = 0;
+                const vals = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+                let botMatAdvantage = 0;
                 for (let r = 0; r < 8; r++) {
                     for (let c = 0; c < 8; c++) {
                         const p = board[r][c];
-                        if (p) score += (p.color === botSide ? 1 : -1) * vals[p.type];
+                        if (p) botMatAdvantage += (p.color === botSide ? 1 : -1) * (vals[p.type] || 0);
                     }
                 }
-        const info = getEloRankInfo(aiElo);
-        const bot = { name: `${info.title} Bot`, rating: `${info.elo} Elo` };
-                if (score <= 0.8) {
-                    isGameOver = true;
-                    stopClock();
-                    showGameOverModal(`Draw Agreed! ${bot.name} accepted your draw offer. 🤝`, 'Draw');
+                const currentEp = getEnPassantTargetFromMove(lastMove);
+                const posKey = getPositionRepetitionKey(board, turn, currentEp);
+                const repCount = positionHistoryCounts[posKey] || 1;
+                const claimableFide = repCount >= 3 || halfmoveClock >= 100;
+                const info = getEloRankInfo(aiElo);
+                const botName = playerNames[botSide] || info.botName;
+
+                if (claimableFide || (botMatAdvantage <= 80 && history.length >= 16)) {
+                    concludeMatchAsDraw(`Draw Agreed! ${botName} accepted your draw offer. 🤝`);
                     audio.victory();
-                    triggerHaptic('victory');
-                    playerProfile.matches++;
-                    saveProfile();
-            refreshDailyPuzzlesUI();
                 } else {
-                    showToast(`${bot.name} declined: "I fight for checkmate!" ⚡`, 'info');
+                    showToast(`${botName} declined: "I fight for checkmate!" ⚡`, 'info');
                     audio.defeat();
                     triggerHaptic('check');
                 }
             } else {
                 const nextPlayer = turn === 'white' ? playerNames.black : playerNames.white;
+                const titleEl = document.getElementById('draw-respond-title');
                 const desc = document.getElementById('draw-respond-desc');
+                if (titleEl) titleEl.textContent = 'DRAW OFFER 🤝';
                 if (desc) desc.textContent = `${playerNames[turn]} has offered a draw. Does ${nextPlayer} accept?`;
                 if (drawRespondModal) drawRespondModal.classList.remove('hidden');
             }
@@ -4070,23 +4372,42 @@ function setupEventListeners() {
     if (drawAcceptBtn) {
         drawAcceptBtn.addEventListener('click', () => {
             if (drawRespondModal) drawRespondModal.classList.add('hidden');
-            isGameOver = true;
-            stopClock();
-            if (gameMode === 'online' && onlineRoomCode && typeof fbLeaveOnlineRoom === 'function') {
-                fbLeaveOnlineRoom(onlineRoomCode, onlineMySide);
+            if (isGameOver) return;
+            const wasAiOffer = pendingAiDrawOffer;
+            pendingAiDrawOffer = false;
+
+            if (gameMode === 'online' && onlineRoomCode && typeof fbDb !== 'undefined' && fbDb) {
+                fbDb.collection('rooms').doc(String(onlineRoomCode)).update({
+                    status: 'draw',
+                    drawOfferBy: null,
+                    drawAcceptedBy: onlineMySide,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }).catch(() => {});
             }
-            showGameOverModal('Draw Agreed! Both players agreed to a draw. 🤝', 'Draw');
+            const msg = wasAiOffer
+                ? `Draw Agreed! You accepted ${playerNames[botSide] || activeBotIdentity.name}'s draw offer. 🤝`
+                : 'Draw Agreed! Both players agreed to a draw. 🤝';
+            concludeMatchAsDraw(msg);
             audio.victory();
-            triggerHaptic('victory');
-            playerProfile.matches++;
-            saveProfile();
-            refreshDailyPuzzlesUI();
         });
     }
     if (drawDeclineBtn) {
         drawDeclineBtn.addEventListener('click', () => {
             if (drawRespondModal) drawRespondModal.classList.add('hidden');
-            showToast('Draw offer declined! The battle rages on ⚔️');
+            const wasAiOffer = pendingAiDrawOffer;
+            pendingAiDrawOffer = false;
+
+            if (gameMode === 'online' && onlineRoomCode && typeof fbDb !== 'undefined' && fbDb) {
+                lastOnlineDeclinedOfferToken = String(window._lastOnlineDrawOfferToken || '');
+                fbDb.collection('rooms').doc(String(onlineRoomCode)).update({
+                    drawOfferBy: null
+                }).catch(() => {});
+            }
+
+            showToast('Draw offer declined! The battle continues ⚔️');
+            if (wasAiOffer && gameMode === 'ai' && !isGameOver && !isGamePaused && turn === botSide) {
+                aiMoveTimeout = setTimeout(() => make2PlayerAIMove(true), 250);
+            }
         });
     }
     
@@ -4123,12 +4444,10 @@ function setupEventListeners() {
             }
             const winnerColor = turn === 'white' ? 'black' : 'white';
             const winnerName = playerNames[winnerColor];
+            const oppName = getOpponentNameForHistory();
+            const isHumanWin = gameMode === 'online' ? (winnerColor === onlineMySide) : (winnerColor === playerSide);
             showGameOverModal(`${playerNames[turn]} resigned! ${winnerName} claims victory!`, winnerName);
-            if (winnerColor === playerSide) {
-                onMatchConcluded('win', playerNames[turn === 'white' ? 'black' : 'white'], history.length);
-            } else {
-                onMatchConcluded('loss', playerNames[turn === 'white' ? 'black' : 'white'], history.length);
-            }
+            onMatchConcluded(isHumanWin ? 'win' : 'loss', oppName, history.length);
         });
     }
     
@@ -4689,28 +5008,175 @@ function generateStockfishInfinitePuzzle(callback) {
     if (regGoogleBtn) regGoogleBtn.addEventListener('click', handleGoogleAuth);
     if (loginGoogleBtn) loginGoogleBtn.addEventListener('click', handleGoogleAuth);
 
-    // Forgot Password Handler
+    // Custom Electro King Modal Dialog Helper (replaces native browser prompt/confirm/alert)
+    const electroPromptModal = document.getElementById('electro-prompt-modal');
+    const electroPromptTitle = document.getElementById('electro-prompt-title');
+    const electroPromptDesc = document.getElementById('electro-prompt-desc');
+    const electroPromptInputWrap = document.getElementById('electro-prompt-input-wrap');
+    const electroPromptLabel = document.getElementById('electro-prompt-label');
+    const electroPromptInput = document.getElementById('electro-prompt-input');
+    const electroPromptStatus = document.getElementById('electro-prompt-status');
+    const electroPromptConfirm = document.getElementById('electro-prompt-confirm-btn');
+    const electroPromptCancel = document.getElementById('electro-prompt-cancel-btn');
+    const electroPromptClose = document.getElementById('electro-prompt-close-btn');
+
+    function openElectroPromptModal(options) {
+        if (!electroPromptModal) return;
+        const {
+            mode = 'input',
+            title = 'ELECTRO KING',
+            description = '',
+            label = '',
+            placeholder = '',
+            initialValue = '',
+            inputType = 'text',
+            maxLength = 120,
+            confirmText = 'CONFIRM',
+            cancelText = 'CANCEL',
+            readOnly = false,
+            validate = null,
+            onConfirm = null
+        } = options || {};
+
+        if (electroPromptTitle) electroPromptTitle.textContent = title;
+        if (electroPromptDesc) electroPromptDesc.textContent = description;
+        if (electroPromptStatus) {
+            electroPromptStatus.className = 'modal-status-msg hidden';
+            electroPromptStatus.textContent = '';
+        }
+        if (electroPromptInputWrap) {
+            electroPromptInputWrap.classList.toggle('hidden', mode === 'confirm');
+        }
+        if (electroPromptLabel) electroPromptLabel.textContent = label || 'Details';
+        if (electroPromptInput) {
+            electroPromptInput.type = inputType;
+            electroPromptInput.value = initialValue || '';
+            electroPromptInput.placeholder = placeholder || '';
+            electroPromptInput.maxLength = maxLength;
+            electroPromptInput.readOnly = !!readOnly;
+        }
+        if (electroPromptConfirm) {
+            electroPromptConfirm.textContent = confirmText;
+            electroPromptConfirm.disabled = false;
+        }
+        if (electroPromptCancel) {
+            electroPromptCancel.textContent = cancelText;
+            electroPromptCancel.classList.toggle('hidden', mode === 'copy');
+        }
+
+        const closeDialog = () => {
+            electroPromptModal.classList.add('hidden');
+            electroPromptModal.onkeydown = null;
+        };
+
+        const submitDialog = async () => {
+            const val = electroPromptInput ? electroPromptInput.value : '';
+            if (mode !== 'confirm' && typeof validate === 'function') {
+                const errMsg = validate(val);
+                if (errMsg) {
+                    if (electroPromptStatus) {
+                        electroPromptStatus.textContent = errMsg;
+                        electroPromptStatus.className = 'modal-status-msg error';
+                    }
+                    if (electroPromptInput) electroPromptInput.focus();
+                    return;
+                }
+            }
+            if (typeof onConfirm === 'function') {
+                if (electroPromptConfirm) electroPromptConfirm.disabled = true;
+                try {
+                    const shouldKeepOpen = await onConfirm(val, (msg, cls) => {
+                        if (electroPromptStatus) {
+                            electroPromptStatus.textContent = msg;
+                            electroPromptStatus.className = `modal-status-msg ${cls || 'info'}`;
+                        }
+                    }, closeDialog);
+                    if (shouldKeepOpen === true) {
+                        if (electroPromptConfirm) electroPromptConfirm.disabled = false;
+                        return;
+                    }
+                } catch (err) {
+                    if (electroPromptStatus) {
+                        electroPromptStatus.textContent = err.message || 'Action failed.';
+                        electroPromptStatus.className = 'modal-status-msg error';
+                    }
+                    if (electroPromptConfirm) electroPromptConfirm.disabled = false;
+                    return;
+                }
+                if (electroPromptConfirm) electroPromptConfirm.disabled = false;
+            }
+            closeDialog();
+        };
+
+        if (electroPromptCancel) electroPromptCancel.onclick = closeDialog;
+        if (electroPromptClose) electroPromptClose.onclick = closeDialog;
+        if (electroPromptConfirm) electroPromptConfirm.onclick = submitDialog;
+        electroPromptModal.onclick = (e) => {
+            if (e.target === electroPromptModal) closeDialog();
+        };
+        electroPromptModal.onkeydown = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                closeDialog();
+            } else if (e.key === 'Enter' && mode !== 'copy') {
+                e.preventDefault();
+                submitDialog();
+            }
+        };
+
+        electroPromptModal.classList.remove('hidden');
+        setTimeout(() => {
+            if (mode !== 'confirm' && electroPromptInput) {
+                electroPromptInput.focus();
+                if (readOnly) electroPromptInput.select();
+            } else if (electroPromptConfirm) {
+                electroPromptConfirm.focus();
+            }
+        }, 40);
+    }
+
+    // Forgot Password Handler (Custom Modal)
     const forgotPwdBtn = document.getElementById('auth-forgot-password-btn');
     if (forgotPwdBtn) {
-        forgotPwdBtn.addEventListener('click', async () => {
+        forgotPwdBtn.addEventListener('click', () => {
             const prefill = loginIdInput && loginIdInput.value.includes('@') ? loginIdInput.value.trim() : '';
-            const email = prompt('Enter your registered Email address (Outlook, Hotmail, Live, Yahoo, Gmail, etc.):', prefill);
-            if (!email || !email.includes('@')) {
-                showToast('⚠️ Please enter a valid email address.', 'warning');
-                return;
-            }
-            try {
-                if (typeof fbSendPasswordReset === 'function' && isFirebaseReady) {
-                    await fbSendPasswordReset(email.trim());
-                    showToast(`📧 Password reset email dispatched to ${email}! Check your inbox (and Spam/Junk folder).`, 'success');
-                    audio.powerup();
-                } else {
-                    showToast('⚠️ Password reset service is offline.', 'warning');
+            openElectroPromptModal({
+                mode: 'input',
+                title: 'RESET PASSWORD 🔒',
+                description: 'Enter your registered email address and we will send a password reset link.',
+                label: '📧 Registered Email',
+                placeholder: 'player@example.com',
+                initialValue: prefill,
+                inputType: 'email',
+                confirmText: 'SEND RESET LINK',
+                cancelText: 'CANCEL',
+                validate: (val) => {
+                    const v = String(val || '').trim();
+                    if (!v || !/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(v)) {
+                        return '⚠️ Please enter a valid email address.';
+                    }
+                    return '';
+                },
+                onConfirm: async (email, setStatus, closeDialog) => {
+                    if (typeof fbSendPasswordReset !== 'function' || !isFirebaseReady) {
+                        setStatus('⚠️ Password reset service is currently offline.', 'error');
+                        return true;
+                    }
+                    setStatus('⏳ Dispatching reset link...', 'loading');
+                    try {
+                        await fbSendPasswordReset(email.trim());
+                        setStatus('✅ Reset email sent! Check your inbox or Spam folder.', 'success');
+                        showToast(`📧 Password reset email dispatched to ${email.trim()}!`, 'success');
+                        audio.powerup();
+                        setTimeout(closeDialog, 1100);
+                        return true;
+                    } catch (e) {
+                        const msg = typeof formatFirebaseAuthError === 'function' ? formatFirebaseAuthError(e) : e.message;
+                        setStatus(`❌ ${msg}`, 'error');
+                        return true;
+                    }
                 }
-            } catch (e) {
-                const msg = typeof formatFirebaseAuthError === 'function' ? formatFirebaseAuthError(e) : e.message;
-                showToast(`❌ ${msg}`, 'error');
-            }
+            });
         });
     }
 
@@ -4862,34 +5328,102 @@ function generateStockfishInfinitePuzzle(callback) {
         });
     }
 
-    // Cloud Key Import (Transfer Data to Another Device)
+    // Cloud Key Import Modal (Dedicated Electro King Custom Modal)
+    const importKeyModal = document.getElementById('import-key-modal');
+    const importKeyInput = document.getElementById('import-key-input');
+    const importKeySubmitBtn = document.getElementById('import-key-submit-btn');
+    const importKeyCancelBtn = document.getElementById('import-key-cancel-btn');
+    const importKeyCloseBtn = document.getElementById('import-key-close-btn');
+    const importKeyStatus = document.getElementById('import-key-status');
+
+    function setImportKeyState(kind, message) {
+        if (importKeyStatus) {
+            if (!message) {
+                importKeyStatus.textContent = '';
+                importKeyStatus.className = 'modal-status-msg hidden';
+            } else {
+                importKeyStatus.textContent = message;
+                importKeyStatus.className = `modal-status-msg ${kind || 'loading'}`;
+            }
+        }
+        const isLoading = kind === 'loading';
+        if (importKeySubmitBtn) importKeySubmitBtn.disabled = isLoading;
+        if (importKeySubmitBtn) importKeySubmitBtn.textContent = isLoading ? 'IMPORTING...' : 'IMPORT';
+        if (importKeyInput) importKeyInput.disabled = isLoading;
+    }
+
+    function closeImportKeyModal() {
+        if (!importKeyModal) return;
+        importKeyModal.classList.add('hidden');
+        setImportKeyState('', '');
+        if (importKeyInput) importKeyInput.value = '';
+    }
+
+    async function handleImportKeySubmit() {
+        const rawKey = importKeyInput ? importKeyInput.value.trim() : '';
+        if (!rawKey) {
+            setImportKeyState('error', '❌ Please paste your Electro King Cloud Sync Key first.');
+            if (importKeyInput) importKeyInput.focus();
+            return;
+        }
+        setImportKeyState('loading', '⏳ Validating and restoring your Cloud Sync profile...');
+        await new Promise(resolve => setTimeout(resolve, 120));
+        try {
+            const jsonStr = decodeURIComponent(escape(atob(rawKey)));
+            const imported = JSON.parse(jsonStr);
+            if (!imported || !imported.userId || !imported.showName || typeof imported.userId !== 'string' || typeof imported.showName !== 'string') {
+                setImportKeyState('error', '❌ Invalid Cloud Sync Key format. Missing account details.');
+                return;
+            }
+            const db = getAccountsDB();
+            const idx = db.findIndex(a => a.userId && a.userId.toLowerCase() === imported.userId.toLowerCase());
+            if (idx >= 0) db[idx] = imported;
+            else db.push(imported);
+            saveAccountsDB(db);
+            setActiveAccount(imported);
+            renderMainMenuUI();
+            renderSettingsUI();
+            updateProfileUI();
+            setImportKeyState('success', `✅ Sync Key imported! Restored ${imported.showName} (@${imported.userId}).`);
+            showToast(`⚡ Cloud profile restored for ${imported.showName}!`, 'success');
+            audio.victory();
+            setTimeout(() => {
+                closeImportKeyModal();
+                if (authModal) authModal.classList.add('hidden');
+                if (typeof switchTab === 'function') switchTab('home');
+            }, 650);
+        } catch (err) {
+            setImportKeyState('error', '❌ Failed to decode Cloud Sync Key. Please verify the key text and try again.');
+        }
+    }
+
+    if (importKeySubmitBtn) importKeySubmitBtn.addEventListener('click', handleImportKeySubmit);
+    if (importKeyCancelBtn) importKeyCancelBtn.addEventListener('click', closeImportKeyModal);
+    if (importKeyCloseBtn) importKeyCloseBtn.addEventListener('click', closeImportKeyModal);
+    if (importKeyModal) {
+        importKeyModal.addEventListener('click', (e) => {
+            if (e.target === importKeyModal) closeImportKeyModal();
+        });
+        importKeyModal.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                closeImportKeyModal();
+            } else if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleImportKeySubmit();
+            }
+        });
+    }
+
     if (loginImportKeyBtn) {
         loginImportKeyBtn.addEventListener('click', () => {
-            const key = prompt('Paste your ELECTRO KING Cloud Sync Key:');
-            if (!key) return;
-            try {
-                const jsonStr = decodeURIComponent(escape(atob(key.trim())));
-                const imported = JSON.parse(jsonStr);
-                if (imported && imported.userId && imported.showName) {
-                    const db = getAccountsDB();
-                    const idx = db.findIndex(a => a.userId.toLowerCase() === imported.userId.toLowerCase());
-                    if (idx >= 0) db[idx] = imported;
-                    else db.push(imported);
-                    saveAccountsDB(db);
-                    setActiveAccount(imported);
-                    if (authModal) authModal.classList.add('hidden');
-                    if (typeof switchTab === 'function') switchTab('home');
-                    showToast(`⚡ Cloud profile restored for ${imported.showName}!`, 'success');
-                    audio.victory();
-                    renderMainMenuUI();
-                    renderSettingsUI();
-                    updateProfileUI();
-                } else {
-                    showToast('❌ Invalid Cloud Key format.', 'error');
-                }
-            } catch (err) {
-                showToast('❌ Failed to decode Cloud Key. Please check the code.', 'error');
-            }
+            if (!importKeyModal) return;
+            setImportKeyState('', '');
+            if (importKeyInput) importKeyInput.value = '';
+            importKeyModal.classList.remove('hidden');
+            setTimeout(() => {
+                if (importKeyInput) importKeyInput.focus();
+            }, 40);
         });
     }
 
@@ -4919,6 +5453,8 @@ function generateStockfishInfinitePuzzle(callback) {
             isResettingToGuest = false;
         }
         if (typeof applyProfileAvatarUI === 'function') applyProfileAvatarUI();
+        const homeInput = document.getElementById('home-player-name');
+        if (homeInput) homeInput.value = '';
         renderMainMenuUI();
         renderSettingsUI();
         updateProfileUI();
@@ -4939,6 +5475,22 @@ function generateStockfishInfinitePuzzle(callback) {
     // Export Cloud Key button in Settings
     const exportKeyBtn = document.getElementById('settings-export-key-btn');
     if (exportKeyBtn) {
+        const showExportKeyModal = (keyText) => {
+            openElectroPromptModal({
+                mode: 'copy',
+                title: 'EXPORT CLOUD SYNC KEY ☁️',
+                description: 'Copy this Cloud Sync Key and paste it into Import Cloud Sync Key on another device.',
+                label: '🔑 Your Cloud Sync Key',
+                initialValue: keyText,
+                maxLength: 50000,
+                readOnly: true,
+                confirmText: 'CLOSE',
+                onConfirm: async (_val, _setStatus, closeDialog) => {
+                    closeDialog();
+                }
+            });
+        };
+
         exportKeyBtn.addEventListener('click', () => {
             const acc = getActiveAccount() || playerProfile;
             try {
@@ -4947,10 +5499,10 @@ function generateStockfishInfinitePuzzle(callback) {
                     navigator.clipboard.writeText(key).then(() => {
                         showToast('📋 Cloud Sync Key copied to clipboard! Paste it on any device to log in.', 'success');
                     }).catch(() => {
-                        prompt('Copy your Cloud Sync Key below:', key);
+                        showExportKeyModal(key);
                     });
                 } else {
-                    prompt('Copy your Cloud Sync Key below:', key);
+                    showExportKeyModal(key);
                 }
             } catch (e) {
                 showToast('⚠️ Could not generate export key.', 'error');
@@ -4966,15 +5518,22 @@ function generateStockfishInfinitePuzzle(callback) {
         });
     }
 
-    // Logout button in Settings
+    // Logout button in Settings (Custom Confirmation Modal)
     const logoutBtn = document.getElementById('settings-logout-btn');
     if (logoutBtn) {
         logoutBtn.addEventListener('click', () => {
-            if (confirm('Are you sure you want to log out of your ELECTRO KING account?')) {
-                resetToCleanGuestProfile();
-                showToast('👋 Logged out. Returning to Login / Sign In menu...', 'info');
-                openAuthModal('login');
-            }
+            openElectroPromptModal({
+                mode: 'confirm',
+                title: 'LOG OUT ACCOUNT? 🚪',
+                description: 'Are you sure you want to log out of your Electro King account on this device?',
+                confirmText: 'LOG OUT',
+                cancelText: 'CANCEL',
+                onConfirm: () => {
+                    resetToCleanGuestProfile();
+                    showToast('👋 Logged out. Returning to Login / Sign In menu...', 'info');
+                    openAuthModal('login');
+                }
+            });
         });
     }
 
@@ -5025,21 +5584,35 @@ function generateStockfishInfinitePuzzle(callback) {
         });
     }
 
-    // Edit Name button on Profile Screen
+    // Edit Name button on Profile Screen (Custom Modal)
     const profileAuthBtn = document.getElementById('profile-auth-btn');
     if (profileAuthBtn) {
         profileAuthBtn.addEventListener('click', () => {
             const current = playerProfile.name || 'Player';
-            const newName = prompt('Enter your player display name:', current);
-            if (newName && newName.trim().length > 0) {
-                playerProfile.name = newName.trim().substring(0, 30);
-                saveProfile();
-            refreshDailyPuzzlesUI();
-                updateProfileUI();
-                renderMainMenuUI();
-                renderSettingsUI();
-                showToast(`✅ Display name updated to ${playerProfile.name}!`, 'success');
-            }
+            openElectroPromptModal({
+                mode: 'input',
+                title: 'EDIT DISPLAY NAME ✏️',
+                description: 'Update the display name shown across your profile and matches.',
+                label: '👑 Player Display Name',
+                placeholder: 'Enter your display name',
+                initialValue: current,
+                maxLength: 30,
+                confirmText: 'SAVE NAME',
+                cancelText: 'CANCEL',
+                validate: (val) => {
+                    if (!val || !val.trim()) return '⚠️ Please enter a display name.';
+                    return '';
+                },
+                onConfirm: (newName) => {
+                    playerProfile.name = newName.trim().substring(0, 30);
+                    saveProfile();
+                    refreshDailyPuzzlesUI();
+                    updateProfileUI();
+                    renderMainMenuUI();
+                    renderSettingsUI();
+                    showToast(`✅ Display name updated to ${playerProfile.name}!`, 'success');
+                }
+            });
         });
     }
 
@@ -5058,28 +5631,30 @@ function generateStockfishInfinitePuzzle(callback) {
     if (setupBackBtn) setupBackBtn.addEventListener('click', () => switchTab('home'));
     if (menuDailySolveBtn) menuDailySolveBtn.addEventListener('click', () => switchTab('puzzles'));
 
-    // Instant Quick Play buttons against 4 Bots
+    // Instant Quick Play buttons against 4 Preset Bots
     [
-        { id: 'quick-play-sparky', diff: 1 },
-        { id: 'quick-play-cyberknight', diff: 2 },
-        { id: 'quick-play-voltqueen', diff: 3 },
-        { id: 'quick-play-electroking', diff: 4 }
+        { id: 'quick-play-sparky', diff: 1, elo: 600 },
+        { id: 'quick-play-cyberknight', diff: 2, elo: 1200 },
+        { id: 'quick-play-voltqueen', diff: 3, elo: 1700 },
+        { id: 'quick-play-electroking', diff: 4, elo: 2200 }
     ].forEach(item => {
         const btn = document.getElementById(item.id);
         if (btn) {
             btn.addEventListener('click', () => {
                 gameMode = 'ai';
+                updateAiEloUI(item.elo);
                 difficulty = item.diff;
+                const info = getEloRankInfo(aiElo);
                 playerSide = 'white';
                 botSide = 'black';
                 matchClockLimit = 0;
                 playerNames = {
                     white: playerProfile.name || 'Player',
-                    black: BOT_PERSONALITIES[item.diff].name
+                    black: info.botName
                 };
                 switchTab('arena');
                 startNew2PlayerGame();
-                showToast(`⚔️ Commencing Quick Play battle vs ${BOT_PERSONALITIES[item.diff].name}!`, 'info');
+                showToast(`⚔️ Commencing Quick Play battle vs ${info.botName} (${info.elo} Elo • ${info.title})!`, 'info');
             });
         }
     });
@@ -5489,7 +6064,8 @@ function startNew2PlayerGame() {
         aiMoveTimeout = null;
     }
     
-    const bot = BOT_PERSONALITIES[difficulty] || BOT_PERSONALITIES[2];
+    const eloInfo = getEloRankInfo(aiElo);
+    activeBotIdentity = { name: eloInfo.botName, icon: eloInfo.botIcon, elo: eloInfo.elo };
     
     if (gameMode === 'local') {
         const p1Val = document.getElementById('home-p1-name')?.value.trim();
@@ -5513,7 +6089,7 @@ function startNew2PlayerGame() {
     } else {
         const pName = playerProfile.name || 'Player';
         playerNames[playerSide] = pName;
-        playerNames[botSide] = bot.name;
+        playerNames[botSide] = eloInfo.botName;
         
         const oppAvatar = document.getElementById('top-player-avatar');
         const oppTag = document.getElementById('opponent-name-tag');
@@ -5522,9 +6098,9 @@ function startNew2PlayerGame() {
         const myTag = document.getElementById('player-name-tag');
         const mySub = document.getElementById('player-sub-tag');
         
-        if (oppAvatar) oppAvatar.textContent = bot.icon;
-        if (oppTag) oppTag.textContent = bot.name;
-        if (oppSub) oppSub.textContent = `AI Bot • ${bot.rating}`;
+        if (oppAvatar) oppAvatar.textContent = eloInfo.botIcon;
+        if (oppTag) oppTag.textContent = eloInfo.botName;
+        if (oppSub) oppSub.textContent = `${eloInfo.elo} Elo • ${eloInfo.title}`;
         if (myAvatar) myAvatar.textContent = '👑';
         if (myTag) setElementNameWithBadge(myTag, pName, getAuthoritativeUserUid());
         if (mySub) mySub.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Player';
@@ -5583,16 +6159,16 @@ const ELECTRO_ACHIEVEMENTS = [
     },
     {
         id: 'knight_slayer',
-        icon: '🛡️',
-        title: 'Knight Offline',
-        desc: 'Defeat CyberKnight (~1200 Elo)',
+        icon: '♜',
+        title: 'Club Victor',
+        desc: 'Defeat Rook (~1200 Elo)',
         check: (p) => Boolean(p.botRecords && p.botRecords[2] && p.botRecords[2].w >= 1)
     },
     {
         id: 'king_subdued',
-        icon: '🌌',
-        title: 'Electro Overload',
-        desc: 'Defeat ElectroKing (~2200 Elo)',
+        icon: '👑',
+        title: 'Master Slayer',
+        desc: 'Defeat Magnus (~2200 Elo)',
         check: (p) => Boolean(p.botRecords && p.botRecords[4] && p.botRecords[4].w >= 1)
     },
     {
@@ -5834,13 +6410,13 @@ function renderGameHistoryUI() {
                 games5.forEach(g => {
                     const row = document.createElement('div');
                     row.className = 'history-item';
-                    const res = (g.result || 'draw').toUpperCase();
+                    const norm = normalizeMatchResult(g.result);
                     row.innerHTML = `
                         <div class="history-item-left">
                             <span class="history-item-title">${g.opponent || 'Opponent'}</span>
                             <span class="history-item-meta">${g.mode || 'Match'} • ${g.date || ''}</span>
                         </div>
-                        <span class="history-result-badge ${g.result === 'win' ? 'win' : ''}">${res}</span>
+                        <span class="history-result-badge ${norm.badgeClass}">${norm.label}</span>
                     `;
                     menuLast5El.appendChild(row);
                 });
@@ -5865,13 +6441,13 @@ function renderGameHistoryUI() {
             items.forEach(g => {
                 const item = document.createElement('div');
                 item.className = 'history-item';
-                const badgeClass = g.result === 'Victory' ? 'win' : (g.result === 'Defeat' ? 'loss' : 'draw');
+                const norm = normalizeMatchResult(g.result);
                 item.innerHTML = `
                     <div class="history-item-left">
-                        <span class="history-item-title">${g.opponent}</span>
-                        <span class="history-item-meta">${g.date} • ${g.mode} • ${g.moves} moves</span>
+                        <span class="history-item-title">${g.opponent || 'Opponent'}</span>
+                        <span class="history-item-meta">${g.date || ''} • ${g.mode || 'Match'} • ${g.moves || 1} moves</span>
                     </div>
-                    <span class="history-result-badge ${badgeClass}">${g.result}</span>
+                    <span class="history-result-badge ${norm.badgeClass}">${norm.label}</span>
                 `;
                 listEl.appendChild(item);
             });
@@ -5979,6 +6555,8 @@ function setActiveAccount(acc) {
     playerProfile.bestStreak = acc.bestStreak || 0;
     playerProfile.puzzles = acc.puzzles || 0;
     if (acc.botRecords) playerProfile.botRecords = acc.botRecords;
+    const homeInput = document.getElementById('home-player-name');
+    if (homeInput) homeInput.value = (playerProfile.name && playerProfile.name !== 'Guest Player') ? playerProfile.name : '';
     
     saveProfile();
     refreshDailyPuzzlesUI();
@@ -6059,7 +6637,7 @@ function loadProfile() {
     });
     
     const homeInput = document.getElementById('home-player-name');
-    if (homeInput) homeInput.value = playerProfile.name;
+    if (homeInput) homeInput.value = (playerProfile.name && playerProfile.name !== 'Guest Player') ? playerProfile.name : '';
     
     updateProfileUI();
     renderMainMenuUI();
@@ -6388,7 +6966,7 @@ window.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('keydown', unlockAudioAndStartBgm, { once: true, passive: true });
 
     // Book-Style Intro (First Launch) & What's New (Once Per Update)
-    const APP_RELEASE_VERSION = '2.0.7';
+    const APP_RELEASE_VERSION = '2.0.8';
 
     // Real-time Firebase Auth session sync (Web & Android): restores cloud profile & guarantees global leaderboard registration
     if (typeof fbAttachAuthListener === 'function') {
@@ -6563,6 +7141,8 @@ window.addEventListener('DOMContentLoaded', () => {
         gameMode = 'online';
         onlineRoomCode = code;
         onlineMySide = mySide;
+        playerSide = mySide;
+        botSide = mySide === 'white' ? 'black' : 'white';
         onlineLastSyncedMoves = 0;
         isManualFlipped = (mySide === 'black');
         playerNames.white = mySide === 'white' ? (playerProfile.name || 'You') : (oppName || 'Friend');
@@ -6617,18 +7197,36 @@ window.addEventListener('DOMContentLoaded', () => {
                 if (!data || gameMode !== 'online' || onlineRoomCode !== code) return;
                 const liveOppName = onlineMySide === 'white' ? data.guestName : data.hostName;
                 const liveOppAvatar = onlineMySide === 'white' ? data.guestAvatarUrl : data.hostAvatarUrl;
-                if (liveOppName) updateOppUI(liveOppName, liveOppAvatar || '');
+                if (liveOppName) {
+                    const oppSide = onlineMySide === 'white' ? 'black' : 'white';
+                    playerNames[oppSide] = liveOppName;
+                    updateOppUI(liveOppName, liveOppAvatar || '');
+                }
+                if (data.status === 'draw' && !isGameOver) {
+                    const modalEl = document.getElementById('draw-respond-modal');
+                    if (modalEl) modalEl.classList.add('hidden');
+                    concludeMatchAsDraw('Draw Agreed! Both players agreed to a draw. 🤝');
+                    return;
+                }
+                if (data.drawOfferBy && data.drawOfferBy !== onlineMySide && !isGameOver) {
+                    const offerToken = `${data.drawOfferBy}:${data.drawOfferTs || data.movesCount || 0}`;
+                    if (offerToken !== lastOnlineDeclinedOfferToken) {
+                        window._lastOnlineDrawOfferToken = offerToken;
+                        const modalEl = document.getElementById('draw-respond-modal');
+                        const titleEl = document.getElementById('draw-respond-title');
+                        const descEl = document.getElementById('draw-respond-desc');
+                        if (titleEl) titleEl.textContent = 'DRAW OFFER 🤝';
+                        if (descEl) descEl.textContent = 'Your opponent is offering a draw. Do you accept?';
+                        if (modalEl) modalEl.classList.remove('hidden');
+                    }
+                }
                 if (data.status === 'abandoned' && !isGameOver) {
                     isGameOver = true;
                     isMatchActive = false;
                     const iWon = data.winnerSide === onlineMySide;
                     if (iWon) {
-                        playerProfile.wins = (playerProfile.wins || 0) + 1;
-                        playerProfile.matches = (playerProfile.matches || 0) + 1;
-                        playerProfile.points = (playerProfile.points || 0) + 50;
-                        saveProfile();
                         showGameOverModal('Opponent left the match! You win by forfeit!', playerProfile.name || 'You');
-                        audio.victory();
+                        onMatchConcluded('win', getOpponentNameForHistory(), history.length);
                     }
                     return;
                 }
