@@ -750,10 +750,9 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         ratingLabel: 'Beginner AI',
         icon: '⚡',
         skill: 2,
-        maxError: 600,
-        probability: 300,
-        depth: 2,
-        movetime: 350
+        maxError: 550,
+        probability: 250,
+        movetime: 280
     }),
     2: Object.freeze({
         diff: 2,
@@ -763,10 +762,9 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         ratingLabel: 'Intermediate AI',
         icon: '🛡️',
         skill: 8,
-        maxError: 120,
-        probability: 80,
-        depth: 6,
-        movetime: 800
+        maxError: 100,
+        probability: 60,
+        movetime: 520
     }),
     3: Object.freeze({
         diff: 3,
@@ -775,11 +773,10 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         botName: 'Titan',
         ratingLabel: '~1700 Elo • Solid',
         icon: '⚔️',
-        skill: 14,
-        maxError: 35,
-        probability: 25,
-        depth: 11,
-        movetime: 1500
+        skill: 12,
+        maxError: 20,
+        probability: 15,
+        movetime: 850
     }),
     4: Object.freeze({
         diff: 4,
@@ -791,8 +788,7 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         skill: 20,
         maxError: 0,
         probability: 0,
-        depth: 14,
-        movetime: 2200
+        movetime: 1250
     })
 });
 
@@ -1662,7 +1658,7 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
     }
     
     if (gameMode === 'ai' && turn === botSide && !isGameOver) {
-        aiMoveTimeout = setTimeout(() => make2PlayerAIMove(false), 450);
+        aiMoveTimeout = setTimeout(() => make2PlayerAIMove(false), 100);
     }
 }
 
@@ -1935,14 +1931,16 @@ function aiNegamax(b, depth, alpha, beta, color, useQSearch = true) {
     return maxScore;
 }
 
-function aiRootSearch(b, color, depth, useQSearch = true) {
+function aiRootSearch(b, color, depth, useQSearch = true, maxMs = 150) {
     const allMoves = aiGetAllLegalMoves(color, b);
     if (allMoves.length === 0) return null;
     const opp = color === 'white' ? 'black' : 'white';
     const ordered = aiOrderMoves(allMoves, b);
+    const startMs = Date.now();
 
     let scored = [];
     for (let i = 0; i < ordered.length; i++) {
+        if (i > 0 && Date.now() - startMs > maxMs) break;
         const undo = aiDoMove(ordered[i], b);
         const score = -aiNegamax(b, depth - 1, -Infinity, Infinity, opp, useQSearch);
         aiUndoMove(undo, b);
@@ -2012,6 +2010,15 @@ let sfReadyGoGen = 0;
 let sfQueuedMessages = [];
 let sfStopTimer = null;
 let sfFallbackTimer = null;
+let sfAppliedDiffKey = null;
+
+function applyStockfishProfileOptions(worker, sfConfig) {
+    if (!worker || !sfConfig) return;
+    worker.postMessage(`setoption name Skill Level value ${sfConfig.skill}`);
+    worker.postMessage(`setoption name Skill Level Maximum Error value ${sfConfig.maxError}`);
+    worker.postMessage(`setoption name Skill Level Probability value ${sfConfig.probability}`);
+    sfAppliedDiffKey = sfConfig.key;
+}
 
 function clearStockfishTimers() {
     if (sfStopTimer) {
@@ -2025,9 +2032,11 @@ function clearStockfishTimers() {
 }
 
 function flushStockfishQueue() {
-    if (!sfWorker || !sfReady || sfQueuedMessages.length === 0) return;
+    if (!sfWorker || !sfReady || sfQueuedMessages.length === 0) return false;
     const cmds = sfQueuedMessages.splice(0, sfQueuedMessages.length);
+    const hasIsReady = cmds.includes('isready');
     cmds.forEach(cmd => sfWorker.postMessage(cmd));
+    return hasIsReady;
 }
 
 function postToStockfish(cmd) {
@@ -2057,8 +2066,8 @@ function initStockfishWorker() {
                 flushStockfishQueue();
             } else if (line === 'readyok') {
                 sfReady = true;
-                flushStockfishQueue();
-                if (sfReadyGoCallback && sfReadyGoGen === sfSearchGen) {
+                const flushedReadyWait = flushStockfishQueue();
+                if (!flushedReadyWait && sfReadyGoCallback && sfReadyGoGen === sfSearchGen) {
                     const goFn = sfReadyGoCallback;
                     sfReadyGoCallback = null;
                     goFn();
@@ -2084,7 +2093,9 @@ function initStockfishWorker() {
             clearStockfishTimers();
             if (cb && cbGen === sfSearchGen) cb(null);
         };
+        sfAppliedDiffKey = null;
         sfWorker.postMessage('uci');
+        applyStockfishProfileOptions(sfWorker, getDifficultyProfile(difficulty));
         sfWorker.postMessage('isready');
     } catch (err) {
         console.warn('Could not start Stockfish Web Worker:', err);
@@ -2103,6 +2114,7 @@ function resetStockfishGame() {
         sfReady = false;
         sfWorker.postMessage('stop');
         sfWorker.postMessage('ucinewgame');
+        applyStockfishProfileOptions(sfWorker, getDifficultyProfile(difficulty));
         sfWorker.postMessage('isready');
     }
 }
@@ -2112,8 +2124,8 @@ function computeTacticalFallbackMove(side, curBoard, tierDiff) {
     if (allMoves.length === 0) return null;
     try {
         if (typeof aiRootSearch === 'function') {
-            const searchDepth = tierDiff >= 3 ? 3 : (tierDiff === 2 ? 2 : 1);
-            const scored = aiRootSearch(cloneBoard(curBoard), side, searchDepth, tierDiff >= 2);
+            const searchDepth = tierDiff >= 2 ? 2 : 1;
+            const scored = aiRootSearch(cloneBoard(curBoard), side, searchDepth, tierDiff >= 2, 150);
             if (scored && scored.length > 0 && scored[0] && scored[0].m) {
                 const cand = scored[0].m;
                 const matched = allMoves.find(m =>
@@ -2152,15 +2164,15 @@ function make2PlayerAIMove(skipDrawOfferCheck = false) {
     const fen = boardToFen(board, botSide);
     let sfHandled = false;
 
-    // Soft deadline: ask Stockfish to stop searching and emit its best analyzed move rather than randomizing
+    // Soft deadline right after movetime elapses so Stockfish always emits bestmove quickly
     sfStopTimer = setTimeout(() => {
         if (sfHandled || searchId !== sfSearchGen || isGameOver || isGamePaused || turn !== botSide) return;
         if (sfWorker) {
             try { sfWorker.postMessage('stop'); } catch (e) {}
         }
-    }, sfConfig.movetime + 1800);
+    }, sfConfig.movetime + 120);
 
-    // Hard deadline only if WASM worker is genuinely unresponsive
+    // Hard deadline keeping total response strictly under 2s even on constrained devices
     sfFallbackTimer = setTimeout(() => {
         if (sfHandled || searchId !== sfSearchGen || isGameOver || isGamePaused || turn !== botSide) return;
         sfHandled = true;
@@ -2169,7 +2181,7 @@ function make2PlayerAIMove(skipDrawOfferCheck = false) {
         clearStockfishTimers();
         const tactical = computeTacticalFallbackMove(botSide, board, sfConfig.diff);
         if (tactical) execute2PlayerMove(tactical.from, tactical.to);
-    }, sfConfig.movetime + 4500);
+    }, Math.min(1800, sfConfig.movetime + 450));
 
     sfPendingSearchGen = searchId;
     sfPendingCallback = (uciMove) => {
@@ -2195,19 +2207,31 @@ function make2PlayerAIMove(skipDrawOfferCheck = false) {
         }
     };
 
-    // Strict UCI barrier: apply options & wait for readyok before starting position + go
-    sfReadyGoGen = searchId;
-    sfReadyGoCallback = () => {
+    const startSearch = () => {
         if (sfHandled || searchId !== sfSearchGen || !sfWorker) return;
         sfWorker.postMessage(`position fen ${fen}`);
-        sfWorker.postMessage(`go depth ${sfConfig.depth} movetime ${sfConfig.movetime}`);
+        sfWorker.postMessage(`go movetime ${sfConfig.movetime}`);
     };
 
-    postToStockfish('stop');
-    postToStockfish(`setoption name Skill Level value ${sfConfig.skill}`);
-    postToStockfish(`setoption name Skill Level Maximum Error value ${sfConfig.maxError}`);
-    postToStockfish(`setoption name Skill Level Probability value ${sfConfig.probability}`);
-    postToStockfish('isready');
+    // Fast path: engine is already initialized, idle, and configured for this difficulty
+    if (sfReady && sfAppliedDiffKey === sfConfig.key && !sfReadyGoCallback && sfQueuedMessages.length === 0) {
+        startSearch();
+        return;
+    }
+
+    // Wait for readyok barrier only when initializing, resetting, or switching difficulty
+    sfReadyGoGen = searchId;
+    sfReadyGoCallback = startSearch;
+    if (sfAppliedDiffKey !== sfConfig.key) {
+        postToStockfish('stop');
+        postToStockfish(`setoption name Skill Level value ${sfConfig.skill}`);
+        postToStockfish(`setoption name Skill Level Maximum Error value ${sfConfig.maxError}`);
+        postToStockfish(`setoption name Skill Level Probability value ${sfConfig.probability}`);
+        sfAppliedDiffKey = sfConfig.key;
+        postToStockfish('isready');
+    } else if (sfReady) {
+        postToStockfish('isready');
+    }
 }
 
 function addMoveHistoryNotation(from, to, piece, isCapture) {
@@ -2453,7 +2477,7 @@ function resumeGame() {
         resumeClockTicker();
     }
     if (gameMode === 'ai' && turn === botSide && isMatchActive && !isGameOver) {
-        aiMoveTimeout = setTimeout(make2PlayerAIMove, 400);
+        aiMoveTimeout = setTimeout(make2PlayerAIMove, 100);
     }
 }
 
@@ -4537,7 +4561,7 @@ function setupEventListeners() {
 
             showToast('Draw offer declined! The battle continues ⚔️');
             if (wasAiOffer && gameMode === 'ai' && !isGameOver && !isGamePaused && turn === botSide) {
-                aiMoveTimeout = setTimeout(() => make2PlayerAIMove(true), 250);
+                aiMoveTimeout = setTimeout(() => make2PlayerAIMove(true), 100);
             }
         });
     }
@@ -6325,7 +6349,7 @@ function startNew2PlayerGame() {
     triggerHaptic('move');
     
     if (gameMode === 'ai' && botSide === 'white') {
-        aiMoveTimeout = setTimeout(make2PlayerAIMove, 500);
+        aiMoveTimeout = setTimeout(make2PlayerAIMove, 120);
     }
 }
 
