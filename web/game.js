@@ -446,14 +446,27 @@ let playerProfile = {
 };
 
 const BOT_INFO = {
-    1: { name: 'Rookie (600 Elo)', title: 'Novice', elo: 600, icon: '♟️' },
-    2: { name: 'Rook (1200 Elo)', title: 'Club Player', elo: 1200, icon: '♜' },
-    3: { name: 'Titan (1700 Elo)', title: 'Skilled', elo: 1700, icon: '🗿' },
-    4: { name: 'Magnus (2200 Elo)', title: 'Master', elo: 2200, icon: '👑' }
+    1: { name: 'Easy (Sparky)', title: 'Easy', elo: 600, icon: '⚡' },
+    2: { name: 'Medium (Knight)', title: 'Medium', elo: 1200, icon: '🛡️' },
+    3: { name: 'Hard (Titan)', title: 'Hard', elo: 1700, icon: '⚔️' },
+    4: { name: 'Difficult (Grandmaster)', title: 'Difficult', elo: 2300, icon: '👑' }
 };
 
 function getRatingTitle(elo) {
-    return typeof getEloRankInfo === 'function' ? getEloRankInfo(elo).title : 'Learner';
+    const e = Math.max(100, Math.min(2800, parseInt(elo, 10) || 1200));
+    if (e >= 2800) return 'Elite Grandmaster';
+    if (e >= 2600) return 'Grandmaster';
+    if (e >= 2400) return 'International Master';
+    if (e >= 2200) return 'Master';
+    if (e >= 2000) return 'Candidate Master';
+    if (e >= 1800) return 'Expert';
+    if (e >= 1600) return 'Skilled';
+    if (e >= 1400) return 'Advanced';
+    if (e >= 1200) return 'Club Player';
+    if (e >= 1000) return 'Intermediate';
+    if (e >= 800) return 'Learner';
+    if (e >= 600) return 'Novice';
+    return 'Beginner';
 }
 
 function normalizeMatchResult(rawResult) {
@@ -723,53 +736,73 @@ let captured = { white: [], black: [] };
 let gameMode = 'ai'; // 'ai', 'local'
 let playerSide = 'white';
 let botSide = 'black';
-let aiElo = parseInt(localStorage.getItem('electro_ai_elo') || '800', 10);
-let difficulty = aiElo < 600 ? 1 : (aiElo < 1300 ? 2 : (aiElo < 2000 ? 3 : 4));
+let difficulty = (() => {
+    const d = parseInt(localStorage.getItem('electro_ai_difficulty') || '2', 10);
+    return (d >= 1 && d <= 4) ? d : 2;
+})();
 
-function getAiOpponentProfile(elo) {
-    const e = Math.max(100, Math.min(2800, parseInt(elo, 10) || 800));
-    if (e < 300) return { name: 'Sparky', icon: '⚡', elo: e };
-    if (e < 500) return { name: 'Blitz', icon: '⚡', elo: e };
-    if (e < 700) return { name: 'Rookie', icon: '♟️', elo: e };
-    if (e < 900) return { name: 'Knight', icon: '♞', elo: e };
-    if (e < 1100) return { name: 'Bishop', icon: '♝', elo: e };
-    if (e < 1300) return { name: 'Rook', icon: '♜', elo: e };
-    if (e < 1500) return { name: 'Shadow', icon: '🌑', elo: e };
-    if (e < 1700) return { name: 'Phantom', icon: '👻', elo: e };
-    if (e < 1900) return { name: 'Titan', icon: '🗿', elo: e };
-    if (e < 2100) return { name: 'Vortex', icon: '🌀', elo: e };
-    if (e < 2300) return { name: 'Magnus', icon: '👑', elo: e };
-    if (e < 2500) return { name: 'Checkmate', icon: '⚔️', elo: e };
-    if (e < 2700) return { name: 'Nemesis', icon: '🔥', elo: e };
-    return { name: 'Grandmaster', icon: '🌌', elo: e };
+const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
+    1: Object.freeze({
+        diff: 1,
+        key: 'easy',
+        name: 'Easy',
+        botName: 'Sparky',
+        ratingLabel: 'Beginner AI',
+        icon: '⚡',
+        skill: 2,
+        maxError: 600,
+        probability: 300,
+        depth: 2,
+        movetime: 350
+    }),
+    2: Object.freeze({
+        diff: 2,
+        key: 'medium',
+        name: 'Medium',
+        botName: 'Knight',
+        ratingLabel: 'Intermediate AI',
+        icon: '🛡️',
+        skill: 8,
+        maxError: 120,
+        probability: 80,
+        depth: 6,
+        movetime: 800
+    }),
+    3: Object.freeze({
+        diff: 3,
+        key: 'hard',
+        name: 'Hard',
+        botName: 'Titan',
+        ratingLabel: '~1700 Elo • Solid',
+        icon: '⚔️',
+        skill: 14,
+        maxError: 35,
+        probability: 25,
+        depth: 11,
+        movetime: 1500
+    }),
+    4: Object.freeze({
+        diff: 4,
+        key: 'difficult',
+        name: 'Difficult',
+        botName: 'Grandmaster',
+        ratingLabel: 'Master AI',
+        icon: '👑',
+        skill: 20,
+        maxError: 0,
+        probability: 0,
+        depth: 14,
+        movetime: 2200
+    })
+});
+
+function getDifficultyProfile(diffVal) {
+    const d = parseInt(diffVal, 10);
+    return STOCKFISH_DIFFICULTY_PROFILES[d] || STOCKFISH_DIFFICULTY_PROFILES[2];
 }
 
-function getEloRankInfo(elo) {
-    const e = Math.max(100, Math.min(2800, parseInt(elo, 10) || 800));
-    let title = 'Beginner';
-    if (e >= 2800) title = 'Elite Grandmaster';
-    else if (e >= 2600) title = 'Grandmaster';
-    else if (e >= 2400) title = 'International Master';
-    else if (e >= 2200) title = 'Master';
-    else if (e >= 2000) title = 'Candidate Master';
-    else if (e >= 1800) title = 'Expert';
-    else if (e >= 1600) title = 'Skilled';
-    else if (e >= 1400) title = 'Advanced';
-    else if (e >= 1200) title = 'Club Player';
-    else if (e >= 1000) title = 'Intermediate';
-    else if (e >= 800) title = 'Learner';
-    else if (e >= 600) title = 'Novice';
-
-    const bot = getAiOpponentProfile(e);
-    const ratio = (e - 100) / 2700;
-    const skill = Math.round(ratio * 20);
-    const depth = Math.max(1, Math.round(1 + ratio * 13));
-    const movetime = Math.round(150 + ratio * 1050);
-    return { elo: e, title, botName: bot.name, botIcon: bot.icon, skill, depth, movetime };
-}
-
-let activeBotIdentity = getAiOpponentProfile(aiElo);
-let playerNames = { white: playerProfile.name, black: activeBotIdentity.name };
+let activeBotIdentity = getDifficultyProfile(difficulty);
+let playerNames = { white: playerProfile.name, black: activeBotIdentity.botName };
 let isGameOver = false;
 let isGamePaused = false;
 let isMatchActive = false;
@@ -790,10 +823,10 @@ let moveHistoryNotation = [];
 let aiMoveTimeout = null;
 
 const BOT_PERSONALITIES = {
-    1: { name: 'Rookie', rating: '~600 Elo', icon: '♟️' },
-    2: { name: 'Rook', rating: '~1200 Elo', icon: '♜' },
-    3: { name: 'Titan', rating: '~1700 Elo', icon: '🗿' },
-    4: { name: 'Magnus', rating: '~2200 Elo', icon: '👑' }
+    1: { name: 'Sparky', rating: 'Easy AI', icon: '⚡' },
+    2: { name: 'Knight', rating: 'Medium AI', icon: '🛡️' },
+    3: { name: 'Titan', rating: 'Hard (~1700 Elo)', icon: '⚔️' },
+    4: { name: 'Grandmaster', rating: 'Difficult AI', icon: '👑' }
 };
 
 // Puzzles & Openings State
@@ -893,7 +926,7 @@ function hasSideMatingMaterial(side, b) {
 
 function getOpponentNameForHistory() {
     if (gameMode === 'ai') {
-        return playerNames[botSide] || activeBotIdentity.name || getAiOpponentProfile(aiElo).name;
+        return playerNames[botSide] || activeBotIdentity.botName || getDifficultyProfile(difficulty).botName;
     }
     if (gameMode === 'online') {
         const oppSide = onlineMySide === 'white' ? 'black' : 'white';
@@ -1972,28 +2005,84 @@ function boardToFen(b, activeTurn, epTarget = undefined) {
 let sfWorker = null;
 let sfReady = false;
 let sfPendingCallback = null;
+let sfPendingSearchGen = 0;
+let sfSearchGen = 0;
+let sfReadyGoCallback = null;
+let sfReadyGoGen = 0;
+let sfQueuedMessages = [];
+let sfStopTimer = null;
+let sfFallbackTimer = null;
+
+function clearStockfishTimers() {
+    if (sfStopTimer) {
+        clearTimeout(sfStopTimer);
+        sfStopTimer = null;
+    }
+    if (sfFallbackTimer) {
+        clearTimeout(sfFallbackTimer);
+        sfFallbackTimer = null;
+    }
+}
+
+function flushStockfishQueue() {
+    if (!sfWorker || !sfReady || sfQueuedMessages.length === 0) return;
+    const cmds = sfQueuedMessages.splice(0, sfQueuedMessages.length);
+    cmds.forEach(cmd => sfWorker.postMessage(cmd));
+}
+
+function postToStockfish(cmd) {
+    const worker = initStockfishWorker();
+    if (!worker) return false;
+    if (!sfReady) {
+        sfQueuedMessages.push(cmd);
+        return true;
+    }
+    worker.postMessage(cmd);
+    return true;
+}
 
 function initStockfishWorker() {
     if (sfWorker) return sfWorker;
+    if (typeof Worker !== 'function') {
+        sfWorker = null;
+        return null;
+    }
     try {
+        sfReady = false;
         sfWorker = new Worker('stockfish.js');
         sfWorker.onmessage = function(e) {
             const line = typeof e.data === 'string' ? e.data : '';
-            if (line === 'uciok' || line === 'readyok') {
+            if (line === 'uciok') {
                 sfReady = true;
+                flushStockfishQueue();
+            } else if (line === 'readyok') {
+                sfReady = true;
+                flushStockfishQueue();
+                if (sfReadyGoCallback && sfReadyGoGen === sfSearchGen) {
+                    const goFn = sfReadyGoCallback;
+                    sfReadyGoCallback = null;
+                    goFn();
+                }
             } else if (line.startsWith('bestmove ')) {
+                // Ignore late bestmove while still waiting for pre-search readyok handshake barrier
+                if (sfReadyGoCallback && sfReadyGoGen === sfSearchGen) return;
                 const parts = line.split(/\s+/);
                 const uciMove = parts[1];
                 const cb = sfPendingCallback;
+                const cbGen = sfPendingSearchGen;
                 sfPendingCallback = null;
-                if (cb) cb(uciMove);
+                clearStockfishTimers();
+                if (cb && cbGen === sfSearchGen) cb(uciMove);
             }
         };
         sfWorker.onerror = function(err) {
             console.warn('Stockfish worker error:', err);
+            sfReadyGoCallback = null;
             const cb = sfPendingCallback;
+            const cbGen = sfPendingSearchGen;
             sfPendingCallback = null;
-            if (cb) cb(null);
+            clearStockfishTimers();
+            if (cb && cbGen === sfSearchGen) cb(null);
         };
         sfWorker.postMessage('uci');
         sfWorker.postMessage('isready');
@@ -2005,12 +2094,39 @@ function initStockfishWorker() {
 }
 
 function resetStockfishGame() {
+    sfSearchGen++;
     sfPendingCallback = null;
+    sfReadyGoCallback = null;
+    clearStockfishTimers();
+    sfQueuedMessages = [];
     if (sfWorker) {
+        sfReady = false;
         sfWorker.postMessage('stop');
         sfWorker.postMessage('ucinewgame');
         sfWorker.postMessage('isready');
     }
+}
+
+function computeTacticalFallbackMove(side, curBoard, tierDiff) {
+    const allMoves = getAllLegalMoves(side, curBoard);
+    if (allMoves.length === 0) return null;
+    try {
+        if (typeof aiRootSearch === 'function') {
+            const searchDepth = tierDiff >= 3 ? 3 : (tierDiff === 2 ? 2 : 1);
+            const scored = aiRootSearch(cloneBoard(curBoard), side, searchDepth, tierDiff >= 2);
+            if (scored && scored.length > 0 && scored[0] && scored[0].m) {
+                const cand = scored[0].m;
+                const matched = allMoves.find(m =>
+                    m.from.r === cand.from.r &&
+                    m.from.c === cand.from.c &&
+                    m.to.r === cand.to.r &&
+                    m.to.c === cand.to.c
+                );
+                if (matched) return matched;
+            }
+        }
+    } catch (err) {}
+    return allMoves[0];
 }
 
 function make2PlayerAIMove(skipDrawOfferCheck = false) {
@@ -2022,29 +2138,44 @@ function make2PlayerAIMove(skipDrawOfferCheck = false) {
     const allMoves = getAllLegalMoves(botSide, board);
     if (allMoves.length === 0) return;
 
+    const sfConfig = getDifficultyProfile(difficulty);
+    const searchId = ++sfSearchGen;
+    clearStockfishTimers();
+
     const worker = initStockfishWorker();
     if (!worker) {
-        const fallback = allMoves[Math.floor(Math.random() * allMoves.length)];
-        execute2PlayerMove(fallback.from, fallback.to);
+        const tactical = computeTacticalFallbackMove(botSide, board, sfConfig.diff);
+        if (tactical) execute2PlayerMove(tactical.from, tactical.to);
         return;
     }
 
-    const sfConfig = getEloRankInfo(aiElo);
-
     const fen = boardToFen(board, botSide);
     let sfHandled = false;
-    const sfFallbackTimer = setTimeout(() => {
-        if (sfHandled || isGameOver || isGamePaused || turn !== botSide) return;
-        sfHandled = true;
-        sfPendingCallback = null;
-        const fallback = allMoves[Math.floor(Math.random() * allMoves.length)];
-        execute2PlayerMove(fallback.from, fallback.to);
-    }, 1500);
 
-    sfPendingCallback = (uciMove) => {
-        if (sfHandled) return;
+    // Soft deadline: ask Stockfish to stop searching and emit its best analyzed move rather than randomizing
+    sfStopTimer = setTimeout(() => {
+        if (sfHandled || searchId !== sfSearchGen || isGameOver || isGamePaused || turn !== botSide) return;
+        if (sfWorker) {
+            try { sfWorker.postMessage('stop'); } catch (e) {}
+        }
+    }, sfConfig.movetime + 1800);
+
+    // Hard deadline only if WASM worker is genuinely unresponsive
+    sfFallbackTimer = setTimeout(() => {
+        if (sfHandled || searchId !== sfSearchGen || isGameOver || isGamePaused || turn !== botSide) return;
         sfHandled = true;
-        clearTimeout(sfFallbackTimer);
+        sfReadyGoCallback = null;
+        sfPendingCallback = null;
+        clearStockfishTimers();
+        const tactical = computeTacticalFallbackMove(botSide, board, sfConfig.diff);
+        if (tactical) execute2PlayerMove(tactical.from, tactical.to);
+    }, sfConfig.movetime + 4500);
+
+    sfPendingSearchGen = searchId;
+    sfPendingCallback = (uciMove) => {
+        if (sfHandled || searchId !== sfSearchGen) return;
+        sfHandled = true;
+        clearStockfishTimers();
         if (isGameOver || isGamePaused || turn !== botSide) return;
         let chosen = null;
         let promo = null;
@@ -2056,13 +2187,27 @@ function make2PlayerAIMove(skipDrawOfferCheck = false) {
             if (uciMove.length >= 5) promo = uciMove[4];
             chosen = allMoves.find(m => m.from.r === fromR && m.from.c === fromC && m.to.r === toR && m.to.c === toC);
         }
-        const finalMove = chosen || allMoves[Math.floor(Math.random() * allMoves.length)];
-        execute2PlayerMove(finalMove.from, finalMove.to, promo);
+        if (chosen) {
+            execute2PlayerMove(chosen.from, chosen.to, promo);
+        } else {
+            const tactical = computeTacticalFallbackMove(botSide, board, sfConfig.diff);
+            if (tactical) execute2PlayerMove(tactical.from, tactical.to, promo);
+        }
     };
 
-    worker.postMessage(`setoption name Skill Level value ${sfConfig.skill}`);
-    worker.postMessage(`position fen ${fen}`);
-    worker.postMessage(`go depth ${sfConfig.depth} movetime ${sfConfig.movetime}`);
+    // Strict UCI barrier: apply options & wait for readyok before starting position + go
+    sfReadyGoGen = searchId;
+    sfReadyGoCallback = () => {
+        if (sfHandled || searchId !== sfSearchGen || !sfWorker) return;
+        sfWorker.postMessage(`position fen ${fen}`);
+        sfWorker.postMessage(`go depth ${sfConfig.depth} movetime ${sfConfig.movetime}`);
+    };
+
+    postToStockfish('stop');
+    postToStockfish(`setoption name Skill Level value ${sfConfig.skill}`);
+    postToStockfish(`setoption name Skill Level Maximum Error value ${sfConfig.maxError}`);
+    postToStockfish(`setoption name Skill Level Probability value ${sfConfig.probability}`);
+    postToStockfish('isready');
 }
 
 function addMoveHistoryNotation(from, to, piece, isCapture) {
@@ -4135,42 +4280,28 @@ function setupEventListeners() {
             isManualFlipped = true;
         });
     }
-    const eloSlider = document.getElementById('ai-elo-slider');
-    const eloDisplay = document.getElementById('ai-elo-display');
-    const botBadgeEl = document.getElementById('ai-bot-name-badge');
-    const randomEloBtn = document.getElementById('ai-random-elo-btn');
-
-    const updateAiEloUI = (newElo) => {
-        const info = getEloRankInfo(newElo);
-        aiElo = info.elo;
-        difficulty = aiElo < 600 ? 1 : (aiElo < 1300 ? 2 : (aiElo < 2000 ? 3 : 4));
-        activeBotIdentity = { name: info.botName, icon: info.botIcon, elo: info.elo };
-        localStorage.setItem('electro_ai_elo', String(aiElo));
-        if (eloSlider) eloSlider.value = String(aiElo);
-        if (eloDisplay) eloDisplay.textContent = `${aiElo} Elo • ${info.title}`;
-        if (botBadgeEl) botBadgeEl.innerHTML = `${info.botIcon} Opponent: <strong>${info.botName}</strong>`;
-        document.querySelectorAll('.ai-preset-btn').forEach(btn => {
-            btn.classList.toggle('active', parseInt(btn.dataset.elo, 10) === aiElo);
+    // AI Difficulty Level Grid (1: Easy, 2: Medium, 3: Hard, 4: Difficult)
+    const diffButtons = document.querySelectorAll('.diff-btn-card[data-diff]');
+    const updateDifficultyUI = (newDiff) => {
+        const prof = getDifficultyProfile(newDiff);
+        difficulty = prof.diff;
+        activeBotIdentity = prof;
+        localStorage.setItem('electro_ai_difficulty', String(difficulty));
+        diffButtons.forEach(btn => {
+            btn.classList.toggle('active', parseInt(btn.dataset.diff, 10) === difficulty);
         });
     };
 
-    if (eloSlider) {
-        updateAiEloUI(aiElo);
-        eloSlider.addEventListener('input', () => {
-            updateAiEloUI(eloSlider.value);
+    if (diffButtons.length > 0) {
+        updateDifficultyUI(difficulty);
+        diffButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                updateDifficultyUI(btn.dataset.diff);
+            });
         });
     }
-    if (randomEloBtn) {
-        randomEloBtn.addEventListener('click', () => {
-            const steps = Math.floor((2800 - 100) / 100) + 1;
-            const randElo = 100 + Math.floor(Math.random() * steps) * 100;
-            updateAiEloUI(randElo);
-            if (typeof showToast === 'function') {
-                const info = getEloRankInfo(randElo);
-                showToast(`🎲 Random Opponent: ${info.botName} — ${randElo} Elo (${info.title})`);
-            }
-        });
-    }
+    // Pre-warm Stockfish Web Worker early when available
+    initStockfishWorker();
     
         
     // COMMENCE BATTLE ⚔️ (HOME START BUTTON)
@@ -4348,8 +4479,8 @@ function setupEventListeners() {
                 const posKey = getPositionRepetitionKey(board, turn, currentEp);
                 const repCount = positionHistoryCounts[posKey] || 1;
                 const claimableFide = repCount >= 3 || halfmoveClock >= 100;
-                const info = getEloRankInfo(aiElo);
-                const botName = playerNames[botSide] || info.botName;
+                const diffInfo = getDifficultyProfile(difficulty);
+                const botName = playerNames[botSide] || diffInfo.botName;
 
                 if (claimableFide || (botMatAdvantage <= 80 && history.length >= 16)) {
                     concludeMatchAsDraw(`Draw Agreed! ${botName} accepted your draw offer. 🤝`);
@@ -4566,6 +4697,77 @@ function setupEventListeners() {
         bindCheckbox(id, 'confirmAbandon');
     });
     
+    // Quit Match Button & Clean Abort (separate from Draw & Resign)
+    const quitBtn = document.getElementById('quit-btn');
+    const quitModal = document.getElementById('quit-modal');
+    const quitConfirmBtn = document.getElementById('quit-confirm-btn');
+    const quitCancelBtn = document.getElementById('quit-cancel-btn');
+
+    function quitActiveMatch() {
+        resetStockfishGame();
+        if (aiMoveTimeout) {
+            clearTimeout(aiMoveTimeout);
+            aiMoveTimeout = null;
+        }
+        clearActiveHint(false);
+        stopClock();
+        pendingPromotion = null;
+        pendingAiDrawOffer = false;
+
+        ['quit-modal', 'resign-modal', 'draw-modal', 'draw-respond-modal', 'pause-modal', 'gameover-modal', 'promotion-modal', 'match-options-modal'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.classList.add('hidden');
+        });
+
+        if (onlineUnsubscribe) {
+            onlineUnsubscribe();
+            onlineUnsubscribe = null;
+        }
+        if (gameMode === 'online' && onlineRoomCode) {
+            if (typeof fbLeaveOnlineRoom === 'function') {
+                fbLeaveOnlineRoom(onlineRoomCode, onlineMySide);
+            }
+            onlineRoomCode = null;
+            gameMode = 'ai';
+        }
+        const copyBar = document.getElementById('online-room-copy-bar');
+        if (copyBar) copyBar.classList.add('hidden');
+
+        isGameOver = false;
+        isGamePaused = false;
+        isMatchActive = false;
+        replayIndex = -1;
+        turn = 'white';
+        selectedSquare = null;
+        lastMove = null;
+        history = [];
+        captured = { white: [], black: [] };
+        moveHistoryNotation = [];
+        const repBanner = document.getElementById('replay-notice-banner');
+        if (repBanner) repBanner.classList.add('hidden');
+
+        init2PlayerBoard();
+        renderMoveHistoryChips();
+        updateHUD();
+        updateClockDisplay();
+        draw2PlayerBoard();
+        switchTab('home');
+    }
+
+    if (quitBtn) {
+        quitBtn.addEventListener('click', () => {
+            if (quitModal) quitModal.classList.remove('hidden');
+        });
+    }
+    if (quitCancelBtn) {
+        quitCancelBtn.addEventListener('click', () => {
+            if (quitModal) quitModal.classList.add('hidden');
+        });
+    }
+    if (quitConfirmBtn) {
+        quitConfirmBtn.addEventListener('click', quitActiveMatch);
+    }
+
     // In-Game Menu Button -> PAUSE & RETURN TO HOME
     const menuBtn = document.getElementById('menu-btn');
     if (menuBtn) {
@@ -5633,18 +5835,17 @@ function generateStockfishInfinitePuzzle(callback) {
 
     // Instant Quick Play buttons against 4 Preset Bots
     [
-        { id: 'quick-play-sparky', diff: 1, elo: 600 },
-        { id: 'quick-play-cyberknight', diff: 2, elo: 1200 },
-        { id: 'quick-play-voltqueen', diff: 3, elo: 1700 },
-        { id: 'quick-play-electroking', diff: 4, elo: 2200 }
+        { id: 'quick-play-sparky', diff: 1 },
+        { id: 'quick-play-cyberknight', diff: 2 },
+        { id: 'quick-play-voltqueen', diff: 3 },
+        { id: 'quick-play-electroking', diff: 4 }
     ].forEach(item => {
         const btn = document.getElementById(item.id);
         if (btn) {
             btn.addEventListener('click', () => {
                 gameMode = 'ai';
-                updateAiEloUI(item.elo);
-                difficulty = item.diff;
-                const info = getEloRankInfo(aiElo);
+                updateDifficultyUI(item.diff);
+                const info = getDifficultyProfile(difficulty);
                 playerSide = 'white';
                 botSide = 'black';
                 matchClockLimit = 0;
@@ -5654,7 +5855,7 @@ function generateStockfishInfinitePuzzle(callback) {
                 };
                 switchTab('arena');
                 startNew2PlayerGame();
-                showToast(`⚔️ Commencing Quick Play battle vs ${info.botName} (${info.elo} Elo • ${info.title})!`, 'info');
+                showToast(`⚔️ Commencing Quick Play battle vs ${info.botName} (${info.name})!`, 'info');
             });
         }
     });
@@ -6063,9 +6264,10 @@ function startNew2PlayerGame() {
         clearTimeout(aiMoveTimeout);
         aiMoveTimeout = null;
     }
+    resetStockfishGame();
     
-    const eloInfo = getEloRankInfo(aiElo);
-    activeBotIdentity = { name: eloInfo.botName, icon: eloInfo.botIcon, elo: eloInfo.elo };
+    const diffInfo = getDifficultyProfile(difficulty);
+    activeBotIdentity = diffInfo;
     
     if (gameMode === 'local') {
         const p1Val = document.getElementById('home-p1-name')?.value.trim();
@@ -6089,7 +6291,7 @@ function startNew2PlayerGame() {
     } else {
         const pName = playerProfile.name || 'Player';
         playerNames[playerSide] = pName;
-        playerNames[botSide] = eloInfo.botName;
+        playerNames[botSide] = diffInfo.botName;
         
         const oppAvatar = document.getElementById('top-player-avatar');
         const oppTag = document.getElementById('opponent-name-tag');
@@ -6098,9 +6300,9 @@ function startNew2PlayerGame() {
         const myTag = document.getElementById('player-name-tag');
         const mySub = document.getElementById('player-sub-tag');
         
-        if (oppAvatar) oppAvatar.textContent = eloInfo.botIcon;
-        if (oppTag) oppTag.textContent = eloInfo.botName;
-        if (oppSub) oppSub.textContent = `${eloInfo.elo} Elo • ${eloInfo.title}`;
+        if (oppAvatar) oppAvatar.textContent = diffInfo.icon;
+        if (oppTag) oppTag.textContent = diffInfo.botName;
+        if (oppSub) oppSub.textContent = `${diffInfo.name} • ${diffInfo.ratingLabel}`;
         if (myAvatar) myAvatar.textContent = '👑';
         if (myTag) setElementNameWithBadge(myTag, pName, getAuthoritativeUserUid());
         if (mySub) mySub.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Player';

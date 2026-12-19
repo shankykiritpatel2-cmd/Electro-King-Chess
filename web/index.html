@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=53">
+    <link rel="stylesheet" href="styles.css?v=54">
     <!-- PWA Manifest link -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
@@ -157,16 +157,14 @@
 
             <!-- TAB: MATCH SETUP (ACCESSED VIA PLAY CHESS) -->
             <section class="tab-screen" id="screen-setup">
-                <div class="scrollable-screen-content home-screen-container">
+                <div class="scrollable-screen-content home-screen-container setup-onepage-container">
                     
-                    <div class="setup-top-bar">
-                        <button type="button" class="setup-back-btn" id="setup-back-btn">← Back to Menu</button>
-                        <span style="font-size:0.75rem; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Battle Setup</span>
-                    </div>
-
-                    <div class="home-header-banner" style="margin-top:0;">
-                        <h2 class="glow-text">MATCH SETUP ⚔️</h2>
-                        <p class="home-subtext">Configure your battlefield rules and engage</p>
+                    <div class="setup-top-bar setup-compact-header">
+                        <button type="button" class="setup-back-btn" id="setup-back-btn">← Back</button>
+                        <div class="setup-title-inline">
+                            <h2 class="glow-text">MATCH SETUP ⚔️</h2>
+                        </div>
+                        <span class="setup-top-tag">Battle Setup</span>
                     </div>
 
                     <!-- 2-PLAYER SETTINGS CONTAINER -->
@@ -186,13 +184,13 @@
                             <!-- ONLINE FRIEND MATCH (ROOM CODE) -->
                             <div class="home-card-section hidden" id="home-online-section">
                                 <label class="setup-label">🌐 Online Friend Match</label>
-                                <p style="font-size:0.75rem; color:var(--text-muted); margin-bottom:8px;">Play live with a friend on another phone using a 6-digit Room Code.</p>
-                                <div style="display:flex; gap:8px; margin-bottom:8px;">
-                                    <button type="button" class="primary-btn" id="online-create-room-btn" style="flex:1; padding:10px;">⚡ Create Room</button>
+                                <p style="font-size:0.72rem; color:var(--text-muted); margin-bottom:6px;">Play live with a friend using a 6-digit Room Code.</p>
+                                <div style="display:flex; gap:8px; margin-bottom:6px;">
+                                    <button type="button" class="primary-btn" id="online-create-room-btn" style="flex:1; padding:9px;">⚡ Create Room</button>
                                 </div>
                                 <div style="display:flex; gap:8px;">
                                     <input type="text" id="online-room-code-input" class="setup-input" placeholder="Enter 6-digit code" maxlength="6" style="flex:1;">
-                                    <button type="button" class="secondary-btn" id="online-join-room-btn" style="padding:10px 14px;">Join 🤝</button>
+                                    <button type="button" class="secondary-btn" id="online-join-room-btn" style="padding:8px 14px;">Join 🤝</button>
                                 </div>
                             </div>
 
@@ -244,38 +242,38 @@
                             <div class="home-card-section" id="home-orientation-section">
                                 <label class="setup-label">🔄 Board Orientation</label>
                                 <div class="mode-toggle-group">
-                                    <button type="button" class="mode-btn active" id="home-flip-normal-btn" data-orientation="normal">⚪ Normal (White Bottom)</button>
-                                    <button type="button" class="mode-btn" id="home-flip-flipped-btn" data-orientation="flipped">🔄 Flip Board (Black Bottom)</button>
+                                    <button type="button" class="mode-btn active" id="home-flip-normal-btn" data-orientation="normal">⚪ Normal (White)</button>
+                                    <button type="button" class="mode-btn" id="home-flip-flipped-btn" data-orientation="flipped">🔄 Flip (Black)</button>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- AI BOT SELECTION (ELO SLIDER + RANDOM) -->
+                        <!-- 4 DIFFICULTY LEVELS (EXACT ORDER: Easy, Medium, Hard, Difficult) -->
                         <div class="home-card-section" id="home-ai-difficulty-section">
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                                <label class="setup-label" id="home-diff-label" style="margin-bottom:0;">🤖 AI Strength</label>
-                                <span id="ai-elo-display" style="font-size:0.85rem; font-weight:700; color:var(--accent-cyan);">800 Elo • Learner</span>
-                            </div>
-                            <div class="ai-opponent-pill" id="ai-bot-name-badge">♞ Opponent: <strong>Knight</strong></div>
-                            <input type="range" id="ai-elo-slider" min="100" max="2800" step="100" value="800" style="width:100%; accent-color:var(--accent-cyan); cursor:pointer; margin-bottom:6px;">
-                            <div style="display:flex; justify-content:space-between; font-size:0.7rem; color:var(--text-muted); margin-bottom:10px;">
-                                <span>100 (Beginner)</span>
-                                <span>1400 (Advanced)</span>
-                                <span>2800 (Elite GM)</span>
-                            </div>
-                            <button type="button" class="secondary-btn" id="ai-random-elo-btn" style="width:100%; padding:9px; font-weight:700; margin-bottom:10px;">🎲 Random Opponent (100–2800 Elo)</button>
-                            <div style="font-size:0.72rem; color:var(--text-muted); font-weight:700; margin-bottom:6px;">⭐ Recommended</div>
-                            <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:6px;">
-                                <button type="button" class="secondary-btn ai-preset-btn" data-elo="600" style="padding:7px 4px; font-size:0.75rem;" onclick="if(document.getElementById('ai-elo-slider')){document.getElementById('ai-elo-slider').value='600';document.getElementById('ai-elo-slider').dispatchEvent(new Event('input'));}">⚡ Easy</button>
-                                <button type="button" class="secondary-btn ai-preset-btn" data-elo="1200" style="padding:7px 4px; font-size:0.75rem;" onclick="if(document.getElementById('ai-elo-slider')){document.getElementById('ai-elo-slider').value='1200';document.getElementById('ai-elo-slider').dispatchEvent(new Event('input'));}">🛡️ Medium</button>
-                                <button type="button" class="secondary-btn ai-preset-btn" data-elo="1700" style="padding:7px 4px; font-size:0.75rem;" onclick="if(document.getElementById('ai-elo-slider')){document.getElementById('ai-elo-slider').value='1700';document.getElementById('ai-elo-slider').dispatchEvent(new Event('input'));}">👑 Difficult</button>
-                                <button type="button" class="secondary-btn ai-preset-btn" data-elo="2200" style="padding:7px 4px; font-size:0.75rem;" onclick="if(document.getElementById('ai-elo-slider')){document.getElementById('ai-elo-slider').value='2200';document.getElementById('ai-elo-slider').dispatchEvent(new Event('input'));}">🌌 Hard</button>
+                            <label class="setup-label" id="home-diff-label">🤖 Difficulty Level</label>
+                            <div class="diff-grid-2x2" id="ai-difficulty-grid">
+                                <button type="button" class="diff-btn-card" id="diff-btn-easy" data-diff="1">
+                                    <span class="diff-btn-title">⚡ Easy</span>
+                                    <span class="diff-btn-sub">Beginner</span>
+                                </button>
+                                <button type="button" class="diff-btn-card active" id="diff-btn-medium" data-diff="2">
+                                    <span class="diff-btn-title">🛡️ Medium</span>
+                                    <span class="diff-btn-sub">Intermediate</span>
+                                </button>
+                                <button type="button" class="diff-btn-card" id="diff-btn-hard" data-diff="3">
+                                    <span class="diff-btn-title">⚔️ Hard</span>
+                                    <span class="diff-btn-sub">~1700 Elo</span>
+                                </button>
+                                <button type="button" class="diff-btn-card" id="diff-btn-difficult" data-diff="4">
+                                    <span class="diff-btn-title">👑 Difficult</span>
+                                    <span class="diff-btn-sub">Master AI</span>
+                                </button>
                             </div>
                         </div>
-                    </div>
 
-                    <div class="home-action-row">
-                        <button id="home-start-btn" class="start-btn">START BATTLE ⚔️</button>
+                        <div class="home-action-row">
+                            <button id="home-start-btn" class="start-btn">START BATTLE ⚔️</button>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -288,10 +286,10 @@
                     <!-- OPPONENT PLAYER BAR -->
                     <div class="player-bar-widget top-bar">
                         <div class="player-profile-pill">
-                            <span class="player-avatar-mini" id="top-player-avatar">♞</span>
+                            <span class="player-avatar-mini" id="top-player-avatar">🛡️</span>
                             <div class="player-name-group">
                                 <span class="player-name-tag" id="opponent-name-tag">Knight</span>
-                                <span class="player-sub-tag" id="opponent-sub-tag">800 Elo • Learner</span>
+                                <span class="player-sub-tag" id="opponent-sub-tag">Medium • Intermediate AI</span>
                             </div>
                         </div>
                         <div class="captured-tray-wrapper" id="tray-black">
@@ -385,9 +383,14 @@
                         <span class="action-txt">Options</span>
                     </button>
 
-                    <button id="menu-btn" class="clean-action-btn" title="Return to Menu [Esc]">
+                    <button id="menu-btn" class="clean-action-btn" title="Pause Match [Esc]">
                         <span class="action-icon">🏠</span>
                         <span class="action-txt">Menu<kbd class="pc-kbd">Esc</kbd></span>
+                    </button>
+
+                    <button id="quit-btn" class="clean-action-btn quit-action" title="Quit Match">
+                        <span class="action-icon">🚪</span>
+                        <span class="action-txt">Quit</span>
                     </button>
                 </div>
 
@@ -1342,6 +1345,18 @@
         </div>
     </div>
 
+    <!-- QUIT MATCH CONFIRMATION MODAL -->
+    <div class="modal-overlay hidden" id="quit-modal" role="dialog" aria-modal="true" aria-labelledby="quit-modal-title">
+        <div class="modal-card text-center">
+            <h2 class="glow-text" id="quit-modal-title">QUIT MATCH? 🚪</h2>
+            <p class="modal-sub" id="quit-modal-desc">Quit this match? Current game progress will be lost.</p>
+            <div class="modal-btn-row">
+                <button type="button" id="quit-cancel-btn" class="secondary-btn">Cancel</button>
+                <button type="button" id="quit-confirm-btn" class="start-btn quit-confirm-btn">Quit</button>
+            </div>
+        </div>
+    </div>
+
     <!-- DRAW OFFER MODAL -->
     <div class="modal-overlay hidden" id="draw-modal">
         <div class="modal-card text-center">
@@ -1455,7 +1470,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
     <script src="firebase-service.js?v=53"></script>
 
-    <script src="game.js?v=53"></script>
+    <script src="game.js?v=54"></script>
     <script>
         // Service Worker registration for PWA (skip & clean up on localhost dev servers)
         if ('serviceWorker' in navigator) {
