@@ -369,6 +369,10 @@ async function syncGoogleUserToFirestore(user, guestSnapshot = null) {
     const doc = await userRef.get();
     if (doc.exists) {
         const existingData = doc.data();
+        if (user.emailVerified && !existingData.emailVerified) {
+            existingData.emailVerified = true;
+            userRef.update({ emailVerified: true }).catch(() => {});
+        }
         await fbSyncLeaderboardEntry(user.uid, existingData);
         return existingData;
     }
@@ -726,17 +730,21 @@ async function fbSubmitContactMessage(payload) {
     return customId;
 }
 
-async function fbSaveDailyPuzzle(dateStr, completedIndices, pointsEarned) {
+async function fbSaveDailyPuzzle(dateStr, completedIndices, pointsEarned, extraFields = {}) {
     if (!isFirebaseReady || !fbDb || !fbAuth || !fbAuth.currentUser) {
         return false;
     }
     try {
         const uid = fbAuth.currentUser.uid;
-        await fbDb.collection('users').doc(uid).collection('dailyPuzzles').doc(dateStr).set({
-            completed: completedIndices,
-            pointsEarned: pointsEarned || 0,
+        const payload = {
+            completed: Array.isArray(completedIndices) ? completedIndices.slice(0, 6) : [],
+            pointsEarned: Number(pointsEarned) || 0,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
+        };
+        if (Array.isArray(extraFields.completedIds)) payload.completedIds = extraFields.completedIds.slice(0, 6);
+        if (Array.isArray(extraFields.rewardedIds)) payload.rewardedIds = extraFields.rewardedIds.slice(0, 6);
+        if (typeof extraFields.bonusUnlocked === 'boolean') payload.bonusUnlocked = extraFields.bonusUnlocked;
+        await fbDb.collection('users').doc(uid).collection('dailyPuzzles').doc(dateStr).set(payload, { merge: true });
         return true;
     } catch (e) {
         console.warn('Could not save daily puzzle to Firestore:', e);
@@ -750,13 +758,166 @@ async function fbLoadDailyPuzzle(dateStr) {
     }
     try {
         const uid = fbAuth.currentUser.uid;
-        const doc = await fbDb.collection('users').doc(uid).collection('dailyPuzzles').doc(dateStr).get();
+        const ref = fbDb.collection('users').doc(uid).collection('dailyPuzzles').doc(dateStr);
+        let doc;
+        try {
+            doc = await ref.get({ source: 'server' });
+        } catch (netErr) {
+            doc = await ref.get();
+        }
         if (doc.exists) {
             return doc.data();
         }
         return null;
     } catch (e) {
         return null;
+    }
+}
+
+async function fbLoadRewardedPuzzleIds(dateStr = null) {
+    if (!isFirebaseReady || !fbDb || !fbAuth || !fbAuth.currentUser) {
+        return [];
+    }
+    try {
+        const uid = fbAuth.currentUser.uid;
+        let query = fbDb.collection('users').doc(uid).collection('rewardedPuzzles');
+        if (dateStr) query = query.where('dateStr', '==', dateStr);
+        const snap = await query.get();
+        const ids = [];
+        snap.forEach(doc => ids.push(doc.id));
+        return ids;
+    } catch (e) {
+        return [];
+    }
+}
+
+async function fbUnlockBonusPuzzleTx(dateStr) {
+    if (!isFirebaseReady || !fbDb || !fbAuth || !fbAuth.currentUser) {
+        return { ok: false, offline: true };
+    }
+    const uid = fbAuth.currentUser.uid;
+    const dailyRef = fbDb.collection('users').doc(uid).collection('dailyPuzzles').doc(dateStr);
+    try {
+        return await fbDb.runTransaction(async (tx) => {
+            const snap = await tx.get(dailyRef);
+            const d = snap.exists ? (snap.data() || {}) : {};
+            const completedIds = Array.isArray(d.completedIds) ? d.completedIds : [];
+            const completedSlots = Array.isArray(d.completed) ? d.completed : [];
+            if (completedIds.length < 5 && completedSlots.length < 5) {
+                return { ok: false, reason: 'incomplete_free_puzzles' };
+            }
+            if (d.bonusUnlocked === true) {
+                return { ok: true, alreadyUnlocked: true };
+            }
+            tx.set(dailyRef, {
+                bonusUnlocked: true,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+            return { ok: true, alreadyUnlocked: false };
+        });
+    } catch (e) {
+        console.warn('fbUnlockBonusPuzzleTx warning:', e);
+        return { ok: false, error: e.message || 'unlock_failed' };
+    }
+}
+
+async function fbClaimDailyPuzzleRewardTx({ dateStr, puzzleId, slotIndex, pointsAwarded, proofMove }) {
+    if (!isFirebaseReady || !fbDb || !fbAuth || !fbAuth.currentUser) {
+        return { ok: false, offline: true };
+    }
+    const uid = fbAuth.currentUser.uid;
+    const cleanDate = String(dateStr || '').trim();
+    const cleanPuzzleId = String(puzzleId || '').trim();
+    const slot = parseInt(slotIndex, 10);
+    const proof = String(proofMove || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate) || !cleanPuzzleId || Number.isNaN(slot) || slot < 0 || slot > 5 || proof.length < 4) {
+        return { ok: false, awarded: false, reason: 'invalid_argument' };
+    }
+
+    const rewardKey = `${cleanDate}__${cleanPuzzleId}`;
+    const safePoints = Math.max(5, Math.min(50, parseInt(pointsAwarded, 10) || 25));
+    const userRef = fbDb.collection('users').doc(uid);
+    const lbRef = fbDb.collection('leaderboard').doc(uid);
+    const dailyRef = userRef.collection('dailyPuzzles').doc(cleanDate);
+    const rewardRef = userRef.collection('rewardedPuzzles').doc(rewardKey);
+
+    try {
+        return await fbDb.runTransaction(async (tx) => {
+            const [userSnap, dailySnap, rewardSnap, lbSnap] = await Promise.all([
+                tx.get(userRef),
+                tx.get(dailyRef),
+                tx.get(rewardRef),
+                tx.get(lbRef)
+            ]);
+            if (rewardSnap.exists) {
+                return { ok: true, awarded: false, reason: 'already_rewarded', pointsAwarded: 0 };
+            }
+            const dailyData = dailySnap.exists ? (dailySnap.data() || {}) : {};
+            const completedSlots = Array.isArray(dailyData.completed) ? [...dailyData.completed] : [];
+            const completedIds = Array.isArray(dailyData.completedIds) ? [...dailyData.completedIds] : [];
+            const rewardedIds = Array.isArray(dailyData.rewardedIds) ? [...dailyData.rewardedIds] : [];
+            const bonusUnlocked = dailyData.bonusUnlocked === true;
+
+            if (slot === 5 && !bonusUnlocked) {
+                return { ok: false, awarded: false, reason: 'bonus_locked', pointsAwarded: 0 };
+            }
+            const maxAllowed = bonusUnlocked ? 6 : 5;
+            if (rewardedIds.includes(cleanPuzzleId) || rewardedIds.includes(rewardKey) || rewardedIds.length >= maxAllowed) {
+                return { ok: true, awarded: false, reason: 'daily_limit_or_duplicate', pointsAwarded: 0 };
+            }
+
+            if (!completedSlots.includes(slot)) completedSlots.push(slot);
+            if (!completedIds.includes(cleanPuzzleId)) completedIds.push(cleanPuzzleId);
+            rewardedIds.push(cleanPuzzleId);
+
+            const prevUser = userSnap.exists ? (userSnap.data() || {}) : {};
+            const prevPts = Number(prevUser.points) || 0;
+            const prevPuzzles = Number(prevUser.puzzles) || 0;
+            const nextPts = prevPts + safePoints;
+            const nextPuzzles = prevPuzzles + 1;
+
+            // Update dailyPuzzles first so getAfter() in rewardedPuzzles rule validates bonusUnlocked
+            tx.set(dailyRef, {
+                completed: completedSlots.slice(0, 6),
+                completedIds: completedIds.slice(0, 6),
+                rewardedIds: rewardedIds.slice(0, 6),
+                bonusUnlocked,
+                pointsEarned: (Number(dailyData.pointsEarned) || 0) + safePoints,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+
+            // Create immutable one-time ledger entry (firestore.rules rejects update/delete or duplicate create)
+            tx.set(rewardRef, {
+                puzzleId: rewardKey,
+                dateStr: cleanDate,
+                slotIndex: slot,
+                pointsAwarded: safePoints,
+                proofMove: proof,
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+
+            if (userSnap.exists) {
+                tx.update(userRef, {
+                    points: nextPts,
+                    puzzles: nextPuzzles,
+                    lastPuzzleRewardId: rewardKey,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+            }
+
+            if (lbSnap.exists) {
+                tx.update(lbRef, {
+                    uid: uid,
+                    points: nextPts,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+            }
+
+            return { ok: true, awarded: true, pointsAwarded: safePoints, totalPoints: nextPts, puzzlesSolved: nextPuzzles, rewardId: rewardKey };
+        });
+    } catch (e) {
+        console.warn('fbClaimDailyPuzzleRewardTx rejected/failed:', e);
+        return { ok: false, awarded: false, reason: e.code || e.message || 'tx_failed', pointsAwarded: 0 };
     }
 }
 

@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=55">
+    <link rel="stylesheet" href="styles.css?v=56">
     <!-- PWA Manifest link -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
@@ -489,11 +489,11 @@
                         <div class="puzzle-status-feedback" id="puzzle-feedback"></div>
 
                         <!-- OPTIONAL BONUS PUZZLE UNLOCK VIA REWARDED AD (AFTER 5 FREE DAILY PUZZLES) -->
-                        <div class="settings-card android-only-widget" id="puzzle-unlock-extra-card" style="margin-top: 12px; border: 1px solid var(--primary); background: #050505;">
+                        <div class="settings-card" id="puzzle-unlock-extra-card" style="margin-top: 12px; border: 1px solid var(--primary); background: #050505;">
                             <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
                                 <div style="flex:1; min-width:180px;">
                                     <div id="puzzle-unlock-extra-title" style="font-weight:800; color:var(--primary-light); font-size:0.86rem;">🎁 Bonus Puzzle #6 (After 5 Free Puzzles)</div>
-                                    <div id="puzzle-unlock-extra-desc" style="font-size:0.74rem; color:var(--text-muted); margin-top:2px;">Solve all 5 free daily puzzles, then watch a rewarded Google Ad to unlock 1 extra bonus puzzle today.</div>
+                                    <div id="puzzle-unlock-extra-desc" style="font-size:0.74rem; color:var(--text-muted); margin-top:2px;">Solve all 5 free daily puzzles, then watch a rewarded ad to unlock Puzzle #6 today (max 6/day).</div>
                                 </div>
                                 <button type="button" class="primary-btn btn-sm" id="puzzle-unlock-extra-btn" disabled>🔒 Solve 5 First</button>
                             </div>
@@ -575,38 +575,38 @@
                     <div class="settings-card">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                             <h4 class="settings-heading">🤖 Computer Opponent Records</h4>
-                            <span style="font-size:0.68rem; color:var(--text-muted);" id="bot-total-defeated">0 Defeated</span>
+                            <span style="font-size:0.68rem; color:var(--text-muted);" id="bot-total-defeated">0 / 4 Defeated</span>
                         </div>
                         <div class="bot-records-list" id="bot-records-list">
                             <div class="bot-record-row">
-                                <span class="bot-rec-icon">♟️</span>
+                                <span class="bot-rec-icon">⚡</span>
                                 <div class="bot-rec-name-group">
-                                    <span class="bot-rec-name">Rookie</span>
-                                    <span class="bot-rec-sub">Novice • ~600 Elo</span>
+                                    <span class="bot-rec-name">Sparky</span>
+                                    <span class="bot-rec-sub">Easy • Beginner AI</span>
                                 </div>
                                 <span class="bot-rec-score" id="rec-bot-1">0W - 0L - 0D</span>
                             </div>
                             <div class="bot-record-row">
-                                <span class="bot-rec-icon">♜</span>
+                                <span class="bot-rec-icon">🛡️</span>
                                 <div class="bot-rec-name-group">
-                                    <span class="bot-rec-name">Rook</span>
-                                    <span class="bot-rec-sub">Club Player • ~1200 Elo</span>
+                                    <span class="bot-rec-name">Knight</span>
+                                    <span class="bot-rec-sub">Medium • Intermediate AI</span>
                                 </div>
                                 <span class="bot-rec-score" id="rec-bot-2">0W - 0L - 0D</span>
                             </div>
                             <div class="bot-record-row">
-                                <span class="bot-rec-icon">🗿</span>
+                                <span class="bot-rec-icon">⚔️</span>
                                 <div class="bot-rec-name-group">
                                     <span class="bot-rec-name">Titan</span>
-                                    <span class="bot-rec-sub">Skilled • ~1700 Elo</span>
+                                    <span class="bot-rec-sub">Hard • ~1700 Elo</span>
                                 </div>
                                 <span class="bot-rec-score" id="rec-bot-3">0W - 0L - 0D</span>
                             </div>
                             <div class="bot-record-row">
                                 <span class="bot-rec-icon">👑</span>
                                 <div class="bot-rec-name-group">
-                                    <span class="bot-rec-name">Magnus</span>
-                                    <span class="bot-rec-sub">Master • ~2200 Elo</span>
+                                    <span class="bot-rec-name">Grandmaster</span>
+                                    <span class="bot-rec-sub">Difficult • Master AI</span>
                                 </div>
                                 <span class="bot-rec-score" id="rec-bot-4">0W - 0L - 0D</span>
                             </div>
@@ -1477,13 +1477,13 @@
     <!-- WHAT'S NEW AFTER UPDATE MODAL (SHOWN ONCE PER VERSION) -->
     <div class="modal-overlay hidden" id="whats-new-modal" style="z-index: 9997;">
         <div class="modal-card" style="max-width:420px;">
-            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.8 ⚡</h2>
+            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.9 ⚡</h2>
             <p class="modal-sub" style="text-align:center;">Latest improvements &amp; fixes</p>
             <ul style="font-size:0.84rem; color:#e2e8f0; line-height:1.6; padding-left:18px; margin:10px 0 16px;">
-                <li><b>Smart Tactical Hints &amp; White Coords:</b> Hints now compute real legal moves, light up both origin &amp; destination squares, and render pure white A–H / 1–8 board coordinates.</li>
-                <li><b>14 Unique AI Bots &amp; 13 Elo Ranks:</b> Battle Sparky through Grandmaster across 100–2800 Elo with Beginner to Elite Grandmaster titles.</li>
-                <li><b>Fair Draw Rules &amp; AI Draw Offers:</b> Accurate WIN / DEFEAT / DRAW match history badges, full FIDE draw checks, and interactive AI Draw Agreement dialogs.</li>
-                <li><b>Polished Electro King Modals:</b> Custom Import Cloud Sync Key, Export Key, Password Reset, and Account dialogs replacing generic browser popups.</li>
+                <li><b>Daily 6 Puzzles &amp; Fair Rewards:</b> 5 free daily puzzles + 1 rewarded ad bonus puzzle (max 6/day) with cycling replay, server-validated one-time rewards, and persistent progress.</li>
+                <li><b>Accurate Career Win Rate &amp; Bot Records:</b> Fixed win rate math (<code>Wins / (Wins + Losses + Draws) × 100</code>, capped at 100%) and updated Computer Opponent names, emojis, and defeated counts.</li>
+                <li><b>Smooth Pill Difficulty Redesign:</b> Soft vibrant gradients and rounded pill buttons for Easy, Medium, Hard, and Difficult on the Play setup screen.</li>
+                <li><b>Snappy Stockfish AI Responses:</b> Strict sub-2s move timing across all four AI difficulty levels.</li>
             </ul>
             <button type="button" class="start-btn" id="whats-new-close-btn" style="width:100%;">AWESOME! ⚡</button>
         </div>
@@ -1497,9 +1497,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
-    <script src="firebase-service.js?v=53"></script>
+    <script src="firebase-service.js?v=56"></script>
 
-    <script src="game.js?v=55"></script>
+    <script src="game.js?v=56"></script>
     <script>
         // Service Worker registration for PWA (skip & clean up on localhost dev servers)
         if ('serviceWorker' in navigator) {

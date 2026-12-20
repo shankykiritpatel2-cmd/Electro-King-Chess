@@ -452,6 +452,39 @@ const BOT_INFO = {
     4: { name: 'Difficult (Grandmaster)', title: 'Difficult', elo: 2300, icon: '👑' }
 };
 
+function computeMatchWinRate(profile) {
+    const p = profile || {};
+    const wins = Math.max(0, Number(p.wins) || 0);
+    const losses = Math.max(0, Number(p.losses) || 0);
+    const draws = Math.max(0, Number(p.draws) || 0);
+    const totalCompleted = wins + losses + draws;
+    if (totalCompleted <= 0) return 0;
+    return Math.min(100, Math.max(0, Math.round((wins / totalCompleted) * 100)));
+}
+
+function normalizeBotRecords(raw) {
+    const out = {
+        1: { w: 0, l: 0, d: 0 },
+        2: { w: 0, l: 0, d: 0 },
+        3: { w: 0, l: 0, d: 0 },
+        4: { w: 0, l: 0, d: 0 }
+    };
+    if (!raw || typeof raw !== 'object') return out;
+    const keyAliases = { easy: '1', medium: '2', hard: '3', difficult: '4' };
+    for (let d = 1; d <= 4; d++) {
+        const aliasKey = Object.keys(keyAliases).find(k => keyAliases[k] === String(d));
+        const src = raw[d] || raw[String(d)] || (aliasKey ? raw[aliasKey] : null);
+        if (src && typeof src === 'object') {
+            out[d] = {
+                w: Math.max(0, parseInt(src.w, 10) || 0),
+                l: Math.max(0, parseInt(src.l, 10) || 0),
+                d: Math.max(0, parseInt(src.d, 10) || 0)
+            };
+        }
+    }
+    return out;
+}
+
 function getRatingTitle(elo) {
     const e = Math.max(100, Math.min(2800, parseInt(elo, 10) || 1200));
     if (e >= 2800) return 'Elite Grandmaster';
@@ -3264,31 +3297,130 @@ function getTodayKolkataDateStr() {
     }
 }
 
+const DAILY_FREE_PUZZLE_COUNT = 5;
+const DAILY_MAX_PUZZLE_COUNT = 6;
+const CANONICAL_DAILY_SLOT_POINTS = Object.freeze([25, 30, 35, 40, 45, 50]);
+const puzzleRewardClaimInFlight = new Set();
+
 function getExtraPuzzleUnlockedStorageKey() {
     const dateStr = getTodayKolkataDateStr();
     const userKey = getCurrentUserStorageKey();
     return `electro_extra_puzzle_unlocked_${userKey}_${dateStr}`;
 }
 
+function getDailyPuzzleStateStorageKey(dateStr = getTodayKolkataDateStr()) {
+    const userKey = getCurrentUserStorageKey();
+    return `electro_daily_state_${userKey}_${dateStr}`;
+}
+
+function getRewardedPuzzlesLedgerStorageKey() {
+    const userKey = getCurrentUserStorageKey();
+    return `electro_rewarded_puzzle_ledger_${userKey}`;
+}
+
+function readPersistentRewardedLedger() {
+    try {
+        const raw = localStorage.getItem(getRewardedPuzzlesLedgerStorageKey());
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+function appendPersistentRewardedLedger(rewardId) {
+    if (!rewardId) return;
+    try {
+        const list = readPersistentRewardedLedger();
+        if (!list.includes(rewardId)) {
+            list.push(rewardId);
+            if (list.length > 500) list.splice(0, list.length - 500);
+            localStorage.setItem(getRewardedPuzzlesLedgerStorageKey(), JSON.stringify(list));
+        }
+    } catch (e) {}
+}
+
+function readDailyPuzzleState(dateStr = getTodayKolkataDateStr()) {
+    try {
+        const raw = localStorage.getItem(getDailyPuzzleStateStorageKey(dateStr));
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && typeof parsed === 'object') {
+            return {
+                completedSlots: Array.isArray(parsed.completedSlots) ? parsed.completedSlots.filter(n => n >= 0 && n < DAILY_MAX_PUZZLE_COUNT) : [],
+                completedIds: Array.isArray(parsed.completedIds) ? parsed.completedIds : [],
+                rewardedIds: Array.isArray(parsed.rewardedIds) ? parsed.rewardedIds : [],
+                bonusUnlocked: !!parsed.bonusUnlocked,
+                pointsEarned: Math.max(0, Number(parsed.pointsEarned) || 0)
+            };
+        }
+    } catch (e) {}
+    return {
+        completedSlots: [],
+        completedIds: [],
+        rewardedIds: [],
+        bonusUnlocked: false,
+        pointsEarned: 0
+    };
+}
+
+function writeDailyPuzzleState(state, dateStr = getTodayKolkataDateStr()) {
+    try {
+        const clean = {
+            completedSlots: [...new Set((state.completedSlots || []).filter(n => n >= 0 && n < DAILY_MAX_PUZZLE_COUNT))],
+            completedIds: [...new Set(state.completedIds || [])].slice(0, DAILY_MAX_PUZZLE_COUNT),
+            rewardedIds: [...new Set(state.rewardedIds || [])].slice(0, state.bonusUnlocked ? DAILY_MAX_PUZZLE_COUNT : DAILY_FREE_PUZZLE_COUNT),
+            bonusUnlocked: !!state.bonusUnlocked,
+            pointsEarned: Math.max(0, Number(state.pointsEarned) || 0)
+        };
+        localStorage.setItem(getDailyPuzzleStateStorageKey(dateStr), JSON.stringify(clean));
+        localStorage.setItem(`electro_daily_puzzles_${getCurrentUserStorageKey()}_${dateStr}`, JSON.stringify(clean.completedSlots));
+        localStorage.setItem(`electro_extra_puzzle_unlocked_${getCurrentUserStorageKey()}_${dateStr}`, clean.bonusUnlocked ? '1' : '0');
+    } catch (e) {}
+}
+
 function isExtraPuzzleUnlockedToday() {
     try {
-        return localStorage.getItem(getExtraPuzzleUnlockedStorageKey()) === '1';
+        const st = readDailyPuzzleState();
+        return st.bonusUnlocked === true || localStorage.getItem(getExtraPuzzleUnlockedStorageKey()) === '1';
     } catch (e) {
         return false;
     }
 }
 
-function unlockExtraDailyPuzzleToday() {
+async function unlockExtraDailyPuzzleToday() {
     try {
+        const dateStr = getTodayKolkataDateStr();
+        const completed = getCompletedPuzzlesToday();
+        const freeSolvedCount = completed.filter(idx => idx >= 0 && idx < DAILY_FREE_PUZZLE_COUNT).length;
+        if (freeSolvedCount < DAILY_FREE_PUZZLE_COUNT) {
+            showToast('🔒 Solve all 5 free daily puzzles before unlocking Puzzle #6!', 'warning');
+            return false;
+        }
+        if (isExtraPuzzleUnlockedToday()) {
+            showToast('ℹ️ Bonus Daily Puzzle #6 is already unlocked today (max 6 puzzles/day).', 'info');
+            return false;
+        }
+
+        const st = readDailyPuzzleState(dateStr);
+        st.bonusUnlocked = true;
+        writeDailyPuzzleState(st, dateStr);
         localStorage.setItem(getExtraPuzzleUnlockedStorageKey(), '1');
+
+        if (typeof fbUnlockBonusPuzzleTx === 'function' && typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser) {
+            await fbUnlockBonusPuzzleTx(dateStr).catch(() => {});
+        }
+
         PUZZLES = getDailyPuzzlesForToday();
-        currentPuzzleIdx = 5;
+        currentPuzzleIdx = Math.min(5, PUZZLES.length - 1);
         pzMode = 'daily';
         pzCurrentStep = 0;
         pzHintLevel = 0;
         renderCurrentPuzzle();
         if (typeof fbLogEvent === 'function') fbLogEvent('extra_daily_puzzle_unlocked');
-    } catch (e) {}
+        return true;
+    } catch (e) {
+        return false;
+    }
 }
 
 // Deterministic board symmetries that strictly preserve legality, reachability, checkmate depth & tactics.
@@ -3435,7 +3567,12 @@ function getDailyPuzzlesForToday(customDateStr = null) {
             variant = chosen;
         }
         usedFens.add(variant.fen);
-        list.push(variant);
+        list.push({
+            ...variant,
+            slotIndex: s,
+            dailyPuzzleId: `${dateStr}__s${s}__${variant.id}`,
+            points: CANONICAL_DAILY_SLOT_POINTS[s] || variant.points || 25
+        });
     }
 
     if (!customDateStr && isExtraPuzzleUnlockedToday()) {
@@ -3443,9 +3580,15 @@ function getDailyPuzzlesForToday(customDateStr = null) {
         const bonusPool = ALL_PUZZLES_DB.filter(p => !usedIds.has(p.id));
         const pick = bonusPool.length > 0 ? bonusPool[Math.floor(bRng() * bonusPool.length)] : PUZZLE_POOL_5[0];
         const variant = buildTransformedPuzzle(pick, bRng() >= 0.5, bRng() >= 0.5);
-        list.push({ ...variant, title: `Bonus #6: ${variant.title}` });
+        list.push({
+            ...variant,
+            slotIndex: 5,
+            dailyPuzzleId: `${dateStr}__s5__${variant.id}`,
+            points: CANONICAL_DAILY_SLOT_POINTS[5] || 50,
+            title: `Bonus #6: ${variant.title}`
+        });
     }
-    return list;
+    return list.slice(0, DAILY_MAX_PUZZLE_COUNT);
 }
 
 let activePzRedrawFn = null;
@@ -3502,39 +3645,134 @@ function getDailyPuzzleStorageKey() {
 
 function getCompletedPuzzlesToday() {
     try {
+        const dateStr = getTodayKolkataDateStr();
+        const st = readDailyPuzzleState(dateStr);
         const key = getDailyPuzzleStorageKey();
         const data = localStorage.getItem(key);
-        return data ? JSON.parse(data) : [];
+        const legacy = data ? JSON.parse(data) : [];
+        const merged = [...new Set([...(st.completedSlots || []), ...(Array.isArray(legacy) ? legacy : [])])]
+            .filter(n => typeof n === 'number' && n >= 0 && n < DAILY_MAX_PUZZLE_COUNT);
+        return merged;
     } catch (e) {
         return [];
     }
 }
 
-function isPuzzleCompletedToday(idx) {
-    const completed = getCompletedPuzzlesToday();
-    return completed.includes(idx);
+function getRewardedPuzzleIdsToday() {
+    const dateStr = getTodayKolkataDateStr();
+    const st = readDailyPuzzleState(dateStr);
+    const ledger = readPersistentRewardedLedger();
+    return { st, ledger };
 }
 
-function markPuzzleCompletedToday(idx) {
+function isPuzzleCompletedToday(idx) {
+    const completed = getCompletedPuzzlesToday();
+    if (completed.includes(idx)) return true;
+    const pz = PUZZLES[idx];
+    if (!pz || !pz.dailyPuzzleId) return false;
+    const st = readDailyPuzzleState();
+    return st.completedIds.includes(pz.dailyPuzzleId);
+}
+
+function isPuzzleAlreadyRewarded(pz) {
+    if (!pz) return false;
+    const dateStr = getTodayKolkataDateStr();
+    const stableId = pz.dailyPuzzleId || `${dateStr}__${pz.id}`;
+    const rewardKey = `${dateStr}__${stableId}`;
+    const { st, ledger } = getRewardedPuzzleIdsToday();
+    return st.rewardedIds.includes(stableId) || ledger.includes(rewardKey) || ledger.includes(stableId);
+}
+
+async function markPuzzleCompletedToday(idx, proofMoveUci = '') {
     try {
-        const key = getDailyPuzzleStorageKey();
-        const completed = getCompletedPuzzlesToday();
-        if (!completed.includes(idx)) {
-            completed.push(idx);
-            localStorage.setItem(key, JSON.stringify(completed));
-            playerProfile.puzzles = (playerProfile.puzzles || 0) + 1;
-            const pz = PUZZLES[idx];
-            if (pz && pz.points) {
-                playerProfile.points = (playerProfile.points || 0) + pz.points;
-            }
-            saveProfile();
-            refreshDailyPuzzlesUI();
-            if (completed.length === PUZZLES.length) {
-                updatePuzzleStreakOnCompletion();
-            }
-            renderMainMenuUI();
+        const dateStr = getTodayKolkataDateStr();
+        const maxAvailable = isExtraPuzzleUnlockedToday() ? DAILY_MAX_PUZZLE_COUNT : DAILY_FREE_PUZZLE_COUNT;
+        if (idx < 0 || idx >= maxAvailable || idx >= PUZZLES.length) {
+            return { awarded: false, reason: 'out_of_range', pointsAwarded: 0 };
         }
-    } catch (e) {}
+        const pz = PUZZLES[idx];
+        if (!pz) return { awarded: false, reason: 'missing_puzzle', pointsAwarded: 0 };
+
+        const stablePuzzleId = pz.dailyPuzzleId || `${dateStr}__s${idx}__${pz.id}`;
+        const claimLockKey = `${dateStr}__${stablePuzzleId}`;
+        if (puzzleRewardClaimInFlight.has(claimLockKey)) {
+            return { awarded: false, reason: 'in_flight', pointsAwarded: 0 };
+        }
+        puzzleRewardClaimInFlight.add(claimLockKey);
+
+        try {
+            const st = readDailyPuzzleState(dateStr);
+            const completedBefore = getCompletedPuzzlesToday();
+            const wasAlreadyRewarded = isPuzzleAlreadyRewarded(pz) || completedBefore.includes(idx);
+            const maxRewardableToday = (st.bonusUnlocked || isExtraPuzzleUnlockedToday()) ? DAILY_MAX_PUZZLE_COUNT : DAILY_FREE_PUZZLE_COUNT;
+            const atDailyLimit = st.rewardedIds.length >= maxRewardableToday;
+
+            if (!st.completedSlots.includes(idx)) st.completedSlots.push(idx);
+            if (!st.completedIds.includes(stablePuzzleId)) st.completedIds.push(stablePuzzleId);
+
+            // Never grant additional points or increment tactics count on replay or past daily cap
+            if (wasAlreadyRewarded || atDailyLimit) {
+                writeDailyPuzzleState(st, dateStr);
+                refreshDailyPuzzlesUI();
+                return { awarded: false, alreadyRewarded: true, pointsAwarded: 0 };
+            }
+
+            // Compute canonical reward purely from server-mirrored slot table (never mutable UI/local vars)
+            const canonicalPoints = CANONICAL_DAILY_SLOT_POINTS[idx] || 25;
+            const isFirebaseUser = (typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser && typeof fbClaimDailyPuzzleRewardTx === 'function');
+
+            if (isFirebaseUser) {
+                const txRes = await fbClaimDailyPuzzleRewardTx({
+                    dateStr,
+                    puzzleId: stablePuzzleId,
+                    slotIndex: idx,
+                    pointsAwarded: canonicalPoints,
+                    proofMove: proofMoveUci || (pz.ucis && pz.ucis[0]) || 'solved'
+                });
+                if (txRes && txRes.ok && txRes.awarded) {
+                    if (!st.rewardedIds.includes(stablePuzzleId)) st.rewardedIds.push(stablePuzzleId);
+                    st.pointsEarned = (st.pointsEarned || 0) + txRes.pointsAwarded;
+                    appendPersistentRewardedLedger(txRes.rewardId || claimLockKey);
+                    writeDailyPuzzleState(st, dateStr);
+                    playerProfile.points = txRes.totalPoints;
+                    playerProfile.puzzles = txRes.puzzlesSolved;
+                    saveProfile();
+                    refreshDailyPuzzlesUI();
+                    if (st.completedSlots.length >= DAILY_FREE_PUZZLE_COUNT) {
+                        updatePuzzleStreakOnCompletion();
+                    }
+                    renderMainMenuUI();
+                    return { awarded: true, pointsAwarded: txRes.pointsAwarded };
+                } else {
+                    // Server rejected duplicate/limit: synchronize local record with 0 points awarded
+                    if (!st.rewardedIds.includes(stablePuzzleId)) st.rewardedIds.push(stablePuzzleId);
+                    appendPersistentRewardedLedger(claimLockKey);
+                    writeDailyPuzzleState(st, dateStr);
+                    refreshDailyPuzzlesUI();
+                    return { awarded: false, alreadyRewarded: true, pointsAwarded: 0 };
+                }
+            } else {
+                // Guest / Offline: enforce same strict one-time ledger & max 5+1 cap locally
+                st.rewardedIds.push(stablePuzzleId);
+                st.pointsEarned = (st.pointsEarned || 0) + canonicalPoints;
+                appendPersistentRewardedLedger(claimLockKey);
+                writeDailyPuzzleState(st, dateStr);
+                playerProfile.puzzles = (playerProfile.puzzles || 0) + 1;
+                playerProfile.points = (playerProfile.points || 0) + canonicalPoints;
+                saveProfile();
+                refreshDailyPuzzlesUI();
+                if (st.completedSlots.length >= DAILY_FREE_PUZZLE_COUNT) {
+                    updatePuzzleStreakOnCompletion();
+                }
+                renderMainMenuUI();
+                return { awarded: true, pointsAwarded: canonicalPoints };
+            }
+        } finally {
+            puzzleRewardClaimInFlight.delete(claimLockKey);
+        }
+    } catch (e) {
+        return { awarded: false, reason: 'error', pointsAwarded: 0 };
+    }
 }
 
 function getYesterdayDateStr() {
@@ -3609,11 +3847,14 @@ function renderPuzzleStreak() {
     if (streakTierEl) streakTierEl.textContent = tier;
     
     const completedList = getCompletedPuzzlesToday();
+    const totalToday = PUZZLES.length;
     if (streakSubEl) {
-        if (completedList.length === PUZZLES.length) {
-            streakSubEl.innerHTML = '🔥 All 5 daily puzzles cleared today! Streak safely secured.';
+        if (totalToday >= DAILY_MAX_PUZZLE_COUNT && completedList.length >= DAILY_MAX_PUZZLE_COUNT) {
+            streakSubEl.innerHTML = '🏆 All 6 daily puzzles completed today! Streak secured.';
+        } else if (completedList.length >= DAILY_FREE_PUZZLE_COUNT && !isExtraPuzzleUnlockedToday()) {
+            streakSubEl.innerHTML = '🔥 All 5 free daily puzzles cleared! Unlock Bonus #6 below or replay anytime.';
         } else {
-            const left = PUZZLES.length - completedList.length;
+            const left = Math.max(0, totalToday - completedList.length);
             streakSubEl.textContent = `Clear ${left} more puzzle${left > 1 ? 's' : ''} today to advance your streak!`;
         }
     }
@@ -3677,34 +3918,36 @@ function renderCurrentPuzzle() {
     const unlockExtraTitle = document.getElementById('puzzle-unlock-extra-title');
     const unlockExtraDesc = document.getElementById('puzzle-unlock-extra-desc');
     const unlockExtraBtn = document.getElementById('puzzle-unlock-extra-btn');
+    const alreadyUnlocked = isExtraPuzzleUnlockedToday();
     if (unlockExtraCard) {
-        const alreadyUnlocked = isExtraPuzzleUnlockedToday();
         unlockExtraCard.classList.toggle('hidden', pzMode !== 'daily' || alreadyUnlocked);
         if (pzMode === 'daily' && !alreadyUnlocked) {
-            const freeSolved = Math.min(5, completedList.length);
+            const freeSolved = Math.min(5, completedList.filter(i => i >= 0 && i < 5).length);
             const ready = freeSolved >= 5;
             if (unlockExtraTitle) {
                 unlockExtraTitle.textContent = ready
-                    ? '🎁 Unlock 1 Extra Bonus Puzzle'
+                    ? '🎁 Unlock Bonus Puzzle #6 (Max 6/Day)'
                     : `🔒 Bonus Puzzle #6 (${freeSolved}/5 Free Solved)`;
             }
             if (unlockExtraDesc) {
                 unlockExtraDesc.textContent = ready
-                    ? 'You solved all 5 free daily puzzles! Watch a rewarded Google Ad to unlock Puzzle #6 today.'
-                    : `Solve all 5 free daily puzzles first (${5 - freeSolved} left), then watch a rewarded Google Ad to unlock 1 extra puzzle today.`;
+                    ? 'You solved all 5 free daily puzzles! Watch 1 rewarded ad to unlock Puzzle #6 today.'
+                    : `Solve all 5 free daily puzzles first (${5 - freeSolved} left), then watch 1 rewarded ad to unlock Puzzle #6 today.`;
             }
             if (unlockExtraBtn) {
                 unlockExtraBtn.disabled = !ready;
-                unlockExtraBtn.textContent = ready ? '🎬 Watch Ad & Unlock' : `🔒 ${freeSolved}/5 Solved`;
+                unlockExtraBtn.textContent = ready ? '🎬 Watch Ad & Unlock #6' : `🔒 ${freeSolved}/5 Solved`;
             }
         }
     }
     
     if (feedbackEl) {
-        if (pzMode === 'daily' && completedList.length === PUZZLES.length && isCompleted) {
-            feedbackEl.innerHTML = '<span style="color:#22c55e;">🏆 All 5 Daily Puzzles Solved Today! You can still replay from the starting position.</span>';
+        if (pzMode === 'daily' && alreadyUnlocked && completedList.length >= DAILY_MAX_PUZZLE_COUNT && isCompleted) {
+            feedbackEl.innerHTML = '<span style="color:#22c55e;">🏆 All 6 Daily Puzzles Completed Today! Replay any daily puzzle anytime (0 extra points).</span>';
+        } else if (pzMode === 'daily' && !alreadyUnlocked && completedList.length >= DAILY_FREE_PUZZLE_COUNT && isCompleted) {
+            feedbackEl.innerHTML = '<span style="color:#22c55e;">🔥 All 5 Free Daily Puzzles Solved Today! Watch an ad below for Puzzle #6 or replay anytime (0 extra pts).</span>';
         } else if (isCompleted) {
-            feedbackEl.innerHTML = '<span style="color:#22c55e;">✅ Solved Today! Replay from the starting position anytime.</span>';
+            feedbackEl.innerHTML = '<span style="color:#22c55e;">✅ Solved Today! Replay anytime for practice (0 extra pts).</span>';
         } else {
             feedbackEl.textContent = '';
         }
@@ -3787,23 +4030,34 @@ function renderCurrentPuzzle() {
                     sq.appendChild(pEl);
                 }
 
-                function completePzSuccess(statusText) {
+                async function completePzSuccess(statusText, proofMoveUci = '') {
                     isSolvedThisSession = true;
                     drawPzBoard();
-                    if (pzMode === 'daily' && !customInfiniteOverride) {
-                        markPuzzleCompletedToday(currentPuzzleIdx);
-                    } else {
-                        playerProfile.puzzles = (playerProfile.puzzles || 0) + 1;
-                        playerProfile.points = (playerProfile.points || 0) + (pz.points || 25);
-                        saveProfile();
-                        renderMainMenuUI();
-                    }
                     audio.victory();
                     triggerHaptic('victory');
-                    if (feedbackEl) {
-                        feedbackEl.innerHTML = `<span style="color:#22c55e;">🎉 ${statusText} (+${pz.points || 25} pts).</span>`;
+                    if (pzMode === 'daily') {
+                        const claimRes = await markPuzzleCompletedToday(currentPuzzleIdx, proofMoveUci);
+                        const unlockedExtra = isExtraPuzzleUnlockedToday();
+                        const completedAfter = getCompletedPuzzlesToday();
+                        const allSixDone = unlockedExtra && completedAfter.length >= DAILY_MAX_PUZZLE_COUNT;
+                        if (claimRes && claimRes.awarded) {
+                            const msg = allSixDone
+                                ? `🏆 All 6 Daily Puzzles Completed! (+${claimRes.pointsAwarded} pts)`
+                                : `🎉 ${statusText} (+${claimRes.pointsAwarded} pts)`;
+                            if (feedbackEl) feedbackEl.innerHTML = `<span style="color:#22c55e;">${msg}</span>`;
+                            showToast(msg, 'success');
+                        } else {
+                            const msg = allSixDone
+                                ? `🏆 All 6 Daily Puzzles Completed Today! (Replay — 0 extra pts)`
+                                : `✅ ${statusText} (Replay — 0 extra pts awarded)`;
+                            if (feedbackEl) feedbackEl.innerHTML = `<span style="color:#22c55e;">${msg}</span>`;
+                            showToast(msg, 'info');
+                        }
+                    } else {
+                        const msg = `✅ ${statusText} (Practice Mode — 0 extra pts)`;
+                        if (feedbackEl) feedbackEl.innerHTML = `<span style="color:#22c55e;">${msg}</span>`;
+                        showToast(msg, 'info');
                     }
-                    showToast(`🎉 ${statusText} (+${pz.points || 25} pts)`, 'success');
                 }
 
                 function handlePzMove(targetR, targetC) {
@@ -3888,11 +4142,11 @@ function renderCurrentPuzzle() {
                             pzCurrentStep++;
 
                             if (effectiveResult.isCheckmate) {
-                                completePzSuccess('Checkmate! Puzzle Solved');
+                                completePzSuccess('Checkmate! Puzzle Solved', playedUci);
                                 return;
                             }
                             if (pzCurrentStep >= pz.moves.length) {
-                                completePzSuccess(`${pz.category || 'Tactic'} Solved!`);
+                                completePzSuccess(`${pz.category || 'Tactic'} Solved!`, playedUci);
                                 return;
                             }
 
@@ -4007,9 +4261,7 @@ function renderMainMenuUI() {
     if (streakEl) streakEl.textContent = `🔥 ${streakData.streak || 0}`;
     
     if (winrateEl) {
-        const m = playerProfile.matches || 0;
-        const w = playerProfile.wins || 0;
-        winrateEl.textContent = m > 0 ? `${Math.round((w / m) * 100)}%` : '0%';
+        winrateEl.textContent = `${computeMatchWinRate(playerProfile)}%`;
     }
 
     if (dateLabelEl) {
@@ -4020,8 +4272,9 @@ function renderMainMenuUI() {
 
     if (dailyPillsEl) {
         const completed = getCompletedPuzzlesToday();
+        const dailyTotal = isExtraPuzzleUnlockedToday() ? DAILY_MAX_PUZZLE_COUNT : DAILY_FREE_PUZZLE_COUNT;
         dailyPillsEl.innerHTML = '';
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < dailyTotal; i++) {
             const dot = document.createElement('span');
             dot.className = `daily-mini-dot ${completed.includes(i) ? 'solved' : ''}`;
             dot.textContent = completed.includes(i) ? '✓' : (i + 1);
@@ -4963,30 +5216,17 @@ function generateStockfishInfinitePuzzle(callback) {
 
     if (puzzleNextBtn) {
         puzzleNextBtn.addEventListener('click', () => {
+            customInfiniteOverride = null;
             pzCurrentStep = 0;
             pzHintLevel = 0;
             if (pzMode === 'practice') {
-                customInfiniteOverride = null;
                 selectRandomPracticePuzzle(pzPracticeDiff);
                 renderCurrentPuzzle();
                 return;
             }
-            if (currentPuzzleIdx >= PUZZLES.length - 1) {
-                showToast('⚡ Generating new Stockfish puzzle...', 'info', 2500);
-                generateStockfishInfinitePuzzle((sfPz) => {
-                    if (sfPz) {
-                        customInfiniteOverride = sfPz;
-                    } else {
-                        customInfiniteOverride = null;
-                        currentPuzzleIdx = (currentPuzzleIdx + 1) % PUZZLES.length;
-                    }
-                    renderCurrentPuzzle();
-                });
-            } else {
-                customInfiniteOverride = null;
-                currentPuzzleIdx = (currentPuzzleIdx + 1) % PUZZLES.length;
-                renderCurrentPuzzle();
-            }
+            PUZZLES = getDailyPuzzlesForToday();
+            currentPuzzleIdx = (currentPuzzleIdx + 1) % PUZZLES.length;
+            renderCurrentPuzzle();
         });
     }
     if (puzzleHintBtn) {
@@ -5011,15 +5251,7 @@ function generateStockfishInfinitePuzzle(callback) {
     const puzzleUnlockExtraBtn = document.getElementById('puzzle-unlock-extra-btn');
     if (puzzleUnlockExtraBtn) {
         puzzleUnlockExtraBtn.addEventListener('click', () => {
-            if (isExtraPuzzleUnlockedToday()) {
-                showToast('✅ Bonus Daily Puzzle #6 is already unlocked for today!', 'info');
-                return;
-            }
-            if (window.AndroidBridge && typeof window.AndroidBridge.showRewardedAd === 'function') {
-                window.AndroidBridge.showRewardedAd('extra_puzzle');
-            } else {
-                showToast('ℹ️ Rewarded Google Ads to unlock the bonus puzzle run inside the Electro King Android app.', 'info');
-            }
+            requestBonusPuzzleRewardedAd();
         });
     }
     
@@ -5674,6 +5906,16 @@ function generateStockfishInfinitePuzzle(callback) {
             playerProfile.avatarUrl = '';
             playerProfile.joinedDate = 'Today';
             playerProfile.points = 0;
+            playerProfile.matches = 0;
+            playerProfile.wins = 0;
+            playerProfile.losses = 0;
+            playerProfile.draws = 0;
+            playerProfile.currentStreak = 0;
+            playerProfile.bestStreak = 0;
+            playerProfile.puzzles = 0;
+            playerProfile.botRecords = normalizeBotRecords(null);
+            currentPuzzleIdx = 0;
+            customInfiniteOverride = null;
             saveProfile();
         } finally {
             isResettingToGuest = false;
@@ -6941,37 +7183,38 @@ function updateProfileUI() {
     const statBestStreak = document.getElementById('stat-best-streak');
     const statPuzzles = document.getElementById('stat-puzzles');
     const botDefeatedCount = document.getElementById('bot-total-defeated');
+
+    const w = Math.max(0, Number(playerProfile.wins) || 0);
+    const l = Math.max(0, Number(playerProfile.losses) || 0);
+    const d = Math.max(0, Number(playerProfile.draws) || 0);
+    const totalMatches = Math.max(0, w + l + d);
+    const computedWinRate = computeMatchWinRate(playerProfile);
+    playerProfile.botRecords = normalizeBotRecords(playerProfile.botRecords);
     
     if (pName) setElementNameWithBadge(pName, playerProfile.name, getAuthoritativeUserUid());
     if (pRating) {
         const r = playerProfile.rating || 1200;
         pRating.textContent = `⚡ ${r} Elo • ${getRatingTitle(r)}`;
     }
-    if (statMatches) statMatches.textContent = playerProfile.matches || 0;
-    if (statWins) statWins.textContent = playerProfile.wins || 0;
-    if (statLosses) statLosses.textContent = playerProfile.losses || 0;
-    if (statDraws) statDraws.textContent = playerProfile.draws || 0;
-    if (statWinrate) {
-        const m = playerProfile.matches || 0;
-        const w = playerProfile.wins || 0;
-        statWinrate.textContent = m > 0 ? `${Math.round((w / m) * 100)}%` : '0%';
-    }
+    if (statMatches) statMatches.textContent = totalMatches;
+    if (statWins) statWins.textContent = w;
+    if (statLosses) statLosses.textContent = l;
+    if (statDraws) statDraws.textContent = d;
+    if (statWinrate) statWinrate.textContent = `${computedWinRate}%`;
     if (statCurrentStreak) statCurrentStreak.textContent = playerProfile.currentStreak || 0;
     if (statBestStreak) statBestStreak.textContent = playerProfile.bestStreak || 0;
     if (statPuzzles) statPuzzles.textContent = playerProfile.puzzles || 0;
     if (typeof renderLeaderboardUI === 'function') renderLeaderboardUI();
     
-    // Opponent Computer Records
+    // Opponent Computer Records (1=Sparky, 2=Knight, 3=Titan, 4=Grandmaster)
     let totalBotsDefeated = 0;
-    if (playerProfile.botRecords) {
-        for (let d = 1; d <= 4; d++) {
-            const el = document.getElementById(`rec-bot-${d}`);
-            if (el && playerProfile.botRecords[d]) {
-                const rec = playerProfile.botRecords[d];
-                el.textContent = `${rec.w || 0}W - ${rec.l || 0}L - ${rec.d || 0}D`;
-                if ((rec.w || 0) > 0) totalBotsDefeated++;
-            }
+    for (let botDiff = 1; botDiff <= 4; botDiff++) {
+        const el = document.getElementById(`rec-bot-${botDiff}`);
+        const rec = playerProfile.botRecords[botDiff] || { w: 0, l: 0, d: 0 };
+        if (el) {
+            el.textContent = `${rec.w || 0}W - ${rec.l || 0}L - ${rec.d || 0}D`;
         }
+        if ((rec.w || 0) > 0) totalBotsDefeated++;
     }
     if (botDefeatedCount) botDefeatedCount.textContent = `${totalBotsDefeated} / 4 Defeated`;
 
@@ -7101,7 +7344,8 @@ function syncNativeBannerAds(tabId) {
 // WEBSITE GOOGLE ADSENSE INITIALIZER (REAL ADSENSE ONLY — NO FAKE ADS)
 // =========================================================
 const ELECTRO_ADSENSE_CONFIG = {
-    clientId: '', // Paste your approved Google AdSense Publisher ID (e.g. 'ca-pub-xxxxxxxxxxxxxxxx')
+    clientId: '', // Optional AdSense Publisher ID (e.g. 'ca-pub-xxxxxxxxxxxxxxxx')
+    rewardedAdUnitPath: '', // Optional Google Ad Manager GPT Rewarded Ad Unit path
     slots: {
         home: '',    // AdSense slot ID for Home Dashboard
         profile: ''  // AdSense slot ID for Profile Screen
@@ -7115,34 +7359,122 @@ function initWebAdSense() {
     if (!clientId || !clientId.startsWith('ca-pub-')) {
         return; // Keep containers hidden until real AdSense Publisher ID is configured
     }
-
     const script = document.createElement('script');
     script.async = true;
     script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(clientId)}`;
     script.crossOrigin = 'anonymous';
     document.head.appendChild(script);
-
     ['home', 'profile'].forEach(key => {
         const slotId = (ELECTRO_ADSENSE_CONFIG.slots[key] || '').trim();
         const container = document.getElementById(`web-adsense-${key}`);
         if (!container || !slotId) return;
         container.innerHTML = `<ins class="adsbygoogle" style="display:block" data-ad-client="${clientId}" data-ad-slot="${slotId}" data-ad-format="auto" data-full-width-responsive="true"></ins>`;
         container.classList.remove('hidden');
-        try {
-            (window.adsbygoogle = window.adsbygoogle || []).push({});
-        } catch (e) {}
+        try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {}
     });
 }
 
-// Verified Native Android AdMob Rewarded Ad Callback
-window.onAdMobRewardEarned = function(rewardType, amount) {
+let pendingWebRewardedAdRequest = null;
+
+function requestBonusPuzzleRewardedAd() {
+    const completed = getCompletedPuzzlesToday();
+    const freeSolved = completed.filter(i => i >= 0 && i < DAILY_FREE_PUZZLE_COUNT).length;
+    if (freeSolved < DAILY_FREE_PUZZLE_COUNT) {
+        showToast('🔒 Solve all 5 free daily puzzles first before unlocking Puzzle #6!', 'warning');
+        return false;
+    }
+    if (isExtraPuzzleUnlockedToday()) {
+        showToast('✅ Bonus Daily Puzzle #6 is already unlocked today (max 6/day).', 'info');
+        return false;
+    }
+
+    if (window.AndroidBridge && typeof window.AndroidBridge.showRewardedAd === 'function') {
+        window.AndroidBridge.showRewardedAd('extra_puzzle');
+        return true;
+    }
+
+    return requestWebRewardedAd('extra_puzzle');
+}
+
+function requestWebRewardedAd(rewardType = 'extra_puzzle') {
+    if (typeof window.ElectroWebRewardedAdProvider === 'function') {
+        pendingWebRewardedAdRequest = rewardType;
+        window.ElectroWebRewardedAdProvider(rewardType, (status, amount = 50) => {
+            window.onWebRewardedAdResult(status, rewardType, amount);
+        });
+        return true;
+    }
+
+    const adUnitPath = (ELECTRO_ADSENSE_CONFIG.rewardedAdUnitPath || '').trim();
+    if (adUnitPath && window.googletag && typeof window.googletag.defineOutOfPageSlot === 'function') {
+        pendingWebRewardedAdRequest = rewardType;
+        try {
+            window.googletag.cmd = window.googletag.cmd || [];
+            window.googletag.cmd.push(() => {
+                const slot = window.googletag.defineOutOfPageSlot(adUnitPath, window.googletag.enums.OutOfPageFormat.REWARDED);
+                if (!slot) {
+                    window.onWebRewardedAdResult('failed', rewardType, 0);
+                    return;
+                }
+                let granted = false;
+                slot.addService(window.googletag.pubads());
+                window.googletag.pubads().addEventListener('rewardedSlotReady', (evt) => {
+                    if (evt.slot === slot) evt.makeRewardedVisible();
+                });
+                window.googletag.pubads().addEventListener('rewardedSlotGranted', (evt) => {
+                    if (evt.slot === slot) {
+                        granted = true;
+                        window.onWebRewardedAdResult('completed', rewardType, evt.payload?.amount || 50);
+                    }
+                });
+                window.googletag.pubads().addEventListener('rewardedSlotClosed', (evt) => {
+                    if (evt.slot === slot && !granted) {
+                        window.onWebRewardedAdResult('closed', rewardType, 0);
+                    }
+                    try { window.googletag.destroySlots([slot]); } catch (e) {}
+                });
+                window.googletag.display(slot);
+            });
+            return true;
+        } catch (err) {
+            window.onWebRewardedAdResult('failed', rewardType, 0);
+            return false;
+        }
+    }
+
+    showToast('ℹ️ Watch-Ad reward requires Google AdMob (Android app) or a configured GPT Web Rewarded Ad unit.', 'info', 4000);
+    return false;
+}
+
+window.onWebRewardedAdResult = async function(status, rewardType, amount) {
+    pendingWebRewardedAdRequest = null;
+    const normalized = String(status || '').toLowerCase();
+    if (normalized !== 'completed' && normalized !== 'granted') {
+        showToast('⚠️ Rewarded ad was not completed. Bonus Puzzle #6 remains locked.', 'warning');
+        return false;
+    }
     if (rewardType === 'extra_puzzle') {
-        unlockExtraDailyPuzzleToday();
-        showToast('🎉 Bonus Daily Puzzle #6 unlocked! Good luck!', 'success');
-        audio.victory();
+        const unlocked = await unlockExtraDailyPuzzleToday();
+        if (unlocked) {
+            showToast('🎉 Rewarded ad completed! Bonus Daily Puzzle #6 unlocked!', 'success');
+            audio.victory();
+        }
+        return unlocked;
+    }
+    return false;
+};
+
+// Verified Native Android AdMob Rewarded Ad Callback (only invoked by MainActivity OnUserEarnedReward)
+window.onAdMobRewardEarned = async function(rewardType, amount) {
+    if (rewardType === 'extra_puzzle') {
+        const unlocked = await unlockExtraDailyPuzzleToday();
+        if (unlocked) {
+            showToast('🎉 Bonus Daily Puzzle #6 unlocked! Good luck!', 'success');
+            audio.victory();
+        }
         return;
     }
-    const pts = parseInt(amount, 10) || 50;
+    const pts = Math.max(0, Math.min(50, parseInt(amount, 10) || 50));
     playerProfile.points = (playerProfile.points || 0) + pts;
     saveProfile();
     updateProfileUI();
@@ -7150,6 +7482,47 @@ window.onAdMobRewardEarned = function(rewardType, amount) {
     if (typeof fbLogEvent === 'function') fbLogEvent('rewarded_ad_claim', { type: rewardType || 'points', amount: pts });
     audio.victory();
 };
+
+async function syncDailyPuzzlesFromCloud() {
+    if (typeof fbLoadDailyPuzzle !== 'function') return;
+    if (typeof fbAuth === 'undefined' || !fbAuth || !fbAuth.currentUser) return;
+    try {
+        const dateStr = getTodayKolkataDateStr();
+        const [cloudDaily, cloudRewardedLedger] = await Promise.all([
+            fbLoadDailyPuzzle(dateStr),
+            typeof fbLoadRewardedPuzzleIds === 'function' ? fbLoadRewardedPuzzleIds(dateStr) : Promise.resolve([])
+        ]);
+        const st = readDailyPuzzleState(dateStr);
+        const dailySet = getDailyPuzzlesForToday(dateStr);
+        if (cloudDaily) {
+            const cSlots = Array.isArray(cloudDaily.completed) ? cloudDaily.completed : [];
+            const cIds = Array.isArray(cloudDaily.completedIds) ? cloudDaily.completedIds : [];
+            const cRewarded = Array.isArray(cloudDaily.rewardedIds) ? cloudDaily.rewardedIds : [];
+            st.completedSlots = [...new Set([...st.completedSlots, ...cSlots])];
+            st.completedIds = [...new Set([...st.completedIds, ...cIds])];
+            st.rewardedIds = [...new Set([...st.rewardedIds, ...cRewarded])];
+            if (cloudDaily.bonusUnlocked === true) st.bonusUnlocked = true;
+            st.pointsEarned = Math.max(st.pointsEarned || 0, Number(cloudDaily.pointsEarned) || 0);
+        }
+        if (Array.isArray(cloudRewardedLedger)) {
+            cloudRewardedLedger.forEach(rk => {
+                appendPersistentRewardedLedger(rk);
+                const prefix = `${dateStr}__`;
+                const stripped = rk.startsWith(prefix) ? rk.slice(prefix.length) : rk;
+                if (!st.rewardedIds.includes(stripped)) st.rewardedIds.push(stripped);
+                if (!st.completedIds.includes(stripped)) st.completedIds.push(stripped);
+                const matchedSlot = dailySet.findIndex(p => p.dailyPuzzleId === stripped || p.id === stripped);
+                if (matchedSlot >= 0 && !st.completedSlots.includes(matchedSlot)) {
+                    st.completedSlots.push(matchedSlot);
+                }
+            });
+        }
+        writeDailyPuzzleState(st, dateStr);
+        refreshDailyPuzzlesUI();
+    } catch (e) {
+        console.warn('Cloud daily puzzle sync warning:', e);
+    }
+}
 
 // =========================================================
 // 8. BOOTSTRAPPING (STARTS CLEANLY ON HOME)
@@ -7192,7 +7565,7 @@ window.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('keydown', unlockAudioAndStartBgm, { once: true, passive: true });
 
     // Book-Style Intro (First Launch) & What's New (Once Per Update)
-    const APP_RELEASE_VERSION = '2.0.8';
+    const APP_RELEASE_VERSION = '2.0.9';
 
     // Real-time Firebase Auth session sync (Web & Android): restores cloud profile & guarantees global leaderboard registration
     if (typeof fbAttachAuthListener === 'function') {
@@ -7219,9 +7592,25 @@ window.addEventListener('DOMContentLoaded', () => {
                         (playerProfile.firebaseUid && playerProfile.firebaseUid === user.uid) ||
                         (cloudData.userId && playerProfile.userId.toLowerCase() === String(cloudData.userId).toLowerCase())
                     ));
-                    const mergedPts = isSameLocalUser ? Math.max(Number(cloudData.points) || 0, Number(playerProfile.points) || 0) : (Number(cloudData.points) || 0);
+                    const serverPts = Number(cloudData.points) || 0;
+                    const serverPuzzles = Number(cloudData.puzzles) || 0;
                     const mergedWins = isSameLocalUser ? Math.max(Number(cloudData.wins) || 0, Number(playerProfile.wins) || 0) : (Number(cloudData.wins) || 0);
-                    const mergedMatches = isSameLocalUser ? Math.max(Number(cloudData.matches) || 0, Number(playerProfile.matches) || 0) : (Number(cloudData.matches) || 0);
+                    const mergedLosses = isSameLocalUser ? Math.max(Number(cloudData.losses) || 0, Number(playerProfile.losses) || 0) : (Number(cloudData.losses) || 0);
+                    const mergedDraws = isSameLocalUser ? Math.max(Number(cloudData.draws) || 0, Number(playerProfile.draws) || 0) : (Number(cloudData.draws) || 0);
+                    const mergedMatches = Math.max(
+                        isSameLocalUser ? Math.max(Number(cloudData.matches) || 0, Number(playerProfile.matches) || 0) : (Number(cloudData.matches) || 0),
+                        mergedWins + mergedLosses + mergedDraws
+                    );
+                    const cloudBots = normalizeBotRecords(cloudData.botRecords);
+                    const localBots = isSameLocalUser ? normalizeBotRecords(playerProfile.botRecords) : normalizeBotRecords(null);
+                    const mergedBots = { 1: {w:0,l:0,d:0}, 2: {w:0,l:0,d:0}, 3: {w:0,l:0,d:0}, 4: {w:0,l:0,d:0} };
+                    for (let d = 1; d <= 4; d++) {
+                        mergedBots[d] = {
+                            w: Math.max(cloudBots[d].w, localBots[d].w),
+                            l: Math.max(cloudBots[d].l, localBots[d].l),
+                            d: Math.max(cloudBots[d].d, localBots[d].d)
+                        };
+                    }
 
                     const syncedAcc = {
                         firebaseUid: user.uid,
@@ -7234,15 +7623,15 @@ window.addEventListener('DOMContentLoaded', () => {
                         avatar: cloudData.avatar || '👑',
                         avatarUrl: cloudData.avatarUrl || user.photoURL || '',
                         rating: cloudData.rating || 1200,
-                        points: mergedPts,
+                        points: serverPts,
                         matches: mergedMatches,
                         wins: mergedWins,
-                        losses: isSameLocalUser ? Math.max(Number(cloudData.losses) || 0, Number(playerProfile.losses) || 0) : (Number(cloudData.losses) || 0),
-                        draws: isSameLocalUser ? Math.max(Number(cloudData.draws) || 0, Number(playerProfile.draws) || 0) : (Number(cloudData.draws) || 0),
+                        losses: mergedLosses,
+                        draws: mergedDraws,
                         currentStreak: isSameLocalUser ? Math.max(Number(cloudData.currentStreak) || 0, Number(playerProfile.currentStreak) || 0) : (Number(cloudData.currentStreak) || 0),
                         bestStreak: isSameLocalUser ? Math.max(Number(cloudData.bestStreak) || 0, Number(playerProfile.bestStreak) || 0) : (Number(cloudData.bestStreak) || 0),
-                        puzzles: isSameLocalUser ? Math.max(Number(cloudData.puzzles) || 0, Number(playerProfile.puzzles) || 0) : (Number(cloudData.puzzles) || 0),
-                        botRecords: cloudData.botRecords || { 1:{w:0,l:0,d:0}, 2:{w:0,l:0,d:0}, 3:{w:0,l:0,d:0}, 4:{w:0,l:0,d:0} }
+                        puzzles: serverPuzzles,
+                        botRecords: mergedBots
                     };
 
                     if (typeof setActiveAccount === 'function') {
@@ -7255,6 +7644,7 @@ window.addEventListener('DOMContentLoaded', () => {
                         setActiveAccount(syncedAcc);
                         isResettingToGuest = false;
                     }
+                    await syncDailyPuzzlesFromCloud();
                     if (typeof fbSaveProfile === 'function') {
                         await fbSaveProfile({ ...playerProfile, ...syncedAcc, name: syncedAcc.showName });
                     }
