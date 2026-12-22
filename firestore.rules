@@ -143,6 +143,8 @@ service cloud.firestore {
       allow read: if true;
       allow create: if roomCode.matches('^[0-9]{6}$')
         && request.resource.data.code == roomCode
+        && request.resource.data.sessionId is string
+        && request.resource.data.sessionId.size() >= 8
         && request.resource.data.status == 'waiting'
         && request.resource.data.movesCount == 0
         && request.resource.data.hostName is string
@@ -155,8 +157,18 @@ service cloud.firestore {
       allow update: if resource != null
         && resource.data.status in ['waiting', 'active']
         && request.resource.data.code == resource.data.code
+        && (!('sessionId' in resource.data) || request.resource.data.sessionId == resource.data.sessionId)
         && (!('hostUid' in resource.data) || request.resource.data.hostUid == resource.data.hostUid)
         && request.resource.data.status in ['waiting', 'active', 'closed', 'abandoned', 'draw', 'finished']
+        && !(resource.data.status == 'active' && request.resource.data.status == 'waiting')
+        && (!('movesCount' in resource.data) || !('movesCount' in request.resource.data) || request.resource.data.movesCount >= resource.data.movesCount)
+        && (!('drawOfferStatus' in request.resource.data) || request.resource.data.drawOfferStatus in ['none', 'pending', 'accepted', 'declined', 'expired'])
+        && (!isAuthenticated()
+            || !('hostUid' in resource.data)
+            || resource.data.hostUid == ''
+            || request.auth.uid == resource.data.hostUid
+            || (resource.data.status == 'waiting' && request.auth.uid != resource.data.hostUid)
+            || (!('guestUid' in resource.data) || resource.data.guestUid == '' || request.auth.uid == resource.data.guestUid))
         && (!(resource.data.status == 'waiting' && request.resource.data.status == 'active')
             || (request.resource.data.guestName is string
                 && request.resource.data.guestName.size() >= 1

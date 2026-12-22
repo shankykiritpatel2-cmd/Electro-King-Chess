@@ -426,7 +426,8 @@ let isResettingToGuest = false;
 let mandatoryUpdateRequired = false;
 let mandatoryMinVersion = null;
 let mandatoryUpdateCheckPromise = null;
-const APP_RELEASE_VERSION = '2.0.12';
+let appConfigUnsubscribe = null;
+const APP_RELEASE_VERSION = '2.0.13';
 const ACTIVE_ONLINE_ROOM_STORAGE_KEY = 'electro_active_online_room';
 
 function parseSemverTuple(verStr) {
@@ -549,24 +550,39 @@ async function fetchFreshMinVersionWithRetries(maxAttempts = 3) {
     return null;
 }
 
+function applyMandatoryVersionEvaluation(minVer) {
+    if (!minVer) return false;
+    const res = evaluateMandatoryUpdate(APP_RELEASE_VERSION, minVer);
+    if (res.needsUpdate) {
+        mandatoryUpdateRequired = true;
+        mandatoryMinVersion = res.minVersion;
+        showMandatoryUpdateModal(res.installedVersion, res.minVersion);
+        return true;
+    }
+    mandatoryUpdateRequired = false;
+    mandatoryMinVersion = res.minVersion;
+    const modal = document.getElementById('mandatory-update-modal');
+    if (modal) modal.classList.add('hidden');
+    return false;
+}
+
+function ensureMandatoryUpdateRealtimeListener() {
+    if (appConfigUnsubscribe || typeof fbListenAppConfigSettings !== 'function') return;
+    if (typeof isFirebaseReady === 'undefined' || !isFirebaseReady) return;
+    appConfigUnsubscribe = fbListenAppConfigSettings((cfgData) => {
+        const minVer = extractMinVersionFromConfig(cfgData);
+        if (minVer) applyMandatoryVersionEvaluation(minVer);
+    });
+}
+
 async function enforceMandatoryUpdateCheck() {
+    ensureMandatoryUpdateRealtimeListener();
     if (mandatoryUpdateCheckPromise) return mandatoryUpdateCheckPromise;
     mandatoryUpdateCheckPromise = (async () => {
         try {
             const minVer = await fetchFreshMinVersionWithRetries(3);
             if (!minVer) return false;
-            const res = evaluateMandatoryUpdate(APP_RELEASE_VERSION, minVer);
-            if (res.needsUpdate) {
-                mandatoryUpdateRequired = true;
-                mandatoryMinVersion = res.minVersion;
-                showMandatoryUpdateModal(res.installedVersion, res.minVersion);
-                return true;
-            }
-            mandatoryUpdateRequired = false;
-            mandatoryMinVersion = res.minVersion;
-            const modal = document.getElementById('mandatory-update-modal');
-            if (modal) modal.classList.add('hidden');
-            return false;
+            return applyMandatoryVersionEvaluation(minVer);
         } catch (e) {
             return false;
         } finally {
@@ -691,11 +707,51 @@ function recordMatchHistory(opponent, result, moves) {
     }
 }
 
+const recordedMatchSessionIds = new Set();
+let currentMatchSessionId = '';
+
+function isOnlineSessionRecorded(sessKey) {
+    if (!sessKey) return false;
+    if (recordedMatchSessionIds.has(sessKey)) return true;
+    try {
+        const raw = localStorage.getItem('electro_recorded_online_sessions');
+        if (raw) {
+            const arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.includes(sessKey)) {
+                recordedMatchSessionIds.add(sessKey);
+                return true;
+            }
+        }
+    } catch (e) {}
+    return false;
+}
+
+function markOnlineSessionRecorded(sessKey) {
+    if (!sessKey) return;
+    recordedMatchSessionIds.add(sessKey);
+    try {
+        const raw = localStorage.getItem('electro_recorded_online_sessions');
+        const arr = raw ? JSON.parse(raw) : [];
+        const list = Array.isArray(arr) ? arr.filter(x => x !== sessKey) : [];
+        list.push(sessKey);
+        if (list.length > 50) list.splice(0, list.length - 50);
+        localStorage.setItem('electro_recorded_online_sessions', JSON.stringify(list));
+    } catch (e) {}
+}
+
 function onMatchConcluded(result, opponentName, moveCount) {
+    if (gameMode === 'online' && currentMatchSessionId) {
+        if (isOnlineSessionRecorded(currentMatchSessionId)) {
+            return;
+        }
+        markOnlineSessionRecorded(currentMatchSessionId);
+    }
     const norm = normalizeMatchResult(result);
-    playerProfile.matches = (playerProfile.matches || 0) + 1;
+    playerProfile.wins = Math.max(0, Number(playerProfile.wins) || 0);
+    playerProfile.losses = Math.max(0, Number(playerProfile.losses) || 0);
+    playerProfile.draws = Math.max(0, Number(playerProfile.draws) || 0);
     if (norm.key === 'win') {
-        playerProfile.wins = (playerProfile.wins || 0) + 1;
+        playerProfile.wins += 1;
         playerProfile.currentStreak = (playerProfile.currentStreak || 0) + 1;
         if (playerProfile.currentStreak > (playerProfile.bestStreak || 0)) {
             playerProfile.bestStreak = playerProfile.currentStreak;
@@ -710,7 +766,7 @@ function onMatchConcluded(result, opponentName, moveCount) {
         audio.victory();
         triggerHaptic('victory');
     } else if (norm.key === 'loss') {
-        playerProfile.losses = (playerProfile.losses || 0) + 1;
+        playerProfile.losses += 1;
         playerProfile.currentStreak = 0;
         playerProfile.rating = Math.max(400, (playerProfile.rating || 1200) - 16);
         if (gameMode === 'ai') {
@@ -722,7 +778,7 @@ function onMatchConcluded(result, opponentName, moveCount) {
         audio.defeat();
         triggerHaptic('check');
     } else {
-        playerProfile.draws = (playerProfile.draws || 0) + 1;
+        playerProfile.draws += 1;
         if (gameMode === 'ai') {
             if (!playerProfile.botRecords) playerProfile.botRecords = { 1:{w:0,l:0,d:0}, 2:{w:0,l:0,d:0}, 3:{w:0,l:0,d:0}, 4:{w:0,l:0,d:0} };
             if (!playerProfile.botRecords[difficulty]) playerProfile.botRecords[difficulty] = { w: 0, l: 0, d: 0 };
@@ -731,6 +787,7 @@ function onMatchConcluded(result, opponentName, moveCount) {
         recordMatchHistory(opponentName, 'DRAW', moveCount);
         triggerHaptic('move');
     }
+    playerProfile.matches = playerProfile.wins + playerProfile.losses + playerProfile.draws;
     saveProfile();
     if (typeof updateProfileUI === 'function') updateProfileUI();
     checkAndUnlockAchievements();
@@ -970,7 +1027,7 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         key: 'hard',
         name: 'Hard',
         botName: 'Titan',
-        ratingLabel: 'Advanced (1700 Elo)',
+        ratingLabel: 'Advanced',
         icon: '♜',
         skill: 12,
         maxError: 20,
@@ -1020,7 +1077,7 @@ let aiMoveTimeout = null;
 const BOT_PERSONALITIES = {
     1: { name: 'Sparky', rating: 'Easy AI', icon: '⚡' },
     2: { name: 'Knight', rating: 'Medium AI', icon: '🛡️' },
-    3: { name: 'Titan', rating: 'Hard (~1700 Elo)', icon: '⚔️' },
+    3: { name: 'Titan', rating: 'Hard AI', icon: '⚔️' },
     4: { name: 'Grandmaster', rating: 'Difficult AI', icon: '👑' }
 };
 
@@ -1252,6 +1309,13 @@ function init2PlayerBoard() {
         board[6][c] = { type: 'p', color: 'white', hasMoved: false };
         board[7][c] = { type: backRow[c], color: 'white', hasMoved: false };
     }
+    turn = 'white';
+    selectedSquare = null;
+    lastMove = null;
+    history = [];
+    captured = { white: [], black: [] };
+    moveHistoryNotation = [];
+    replayIndex = -1;
     halfmoveClock = 0;
     positionHistoryCounts = Object.create(null);
     positionHistoryCounts[getPositionRepetitionKey(board, 'white', null)] = 1;
@@ -1260,6 +1324,15 @@ function init2PlayerBoard() {
     aiDrawOfferCount = 0;
     pendingAiDrawOffer = false;
     lastOnlineDeclinedOfferToken = '';
+    onlineLastSyncedMoves = 0;
+    if (typeof window !== 'undefined') {
+        window._lastOnlineDrawOfferToken = '';
+        window._lastOnlineDrawOfferId = '';
+        window._lastDeclinedToastTs = 0;
+    }
+    const repBanner = document.getElementById('replay-notice-banner');
+    if (repBanner) repBanner.classList.add('hidden');
+    if (typeof renderMoveHistoryChips === 'function') renderMoveHistoryChips();
 }
 
 function cloneBoard(b) {
@@ -1734,10 +1807,31 @@ function handle2PlayerSquareClick(r, c) {
 }
 
 let onlineRoomCode = null;
+let onlineSessionId = '';
 let onlineMySide = 'white';
 let onlineUnsubscribe = null;
+let onlineHeartbeatInterval = null;
+let onlineDisconnectCheckInterval = null;
 let onlineLastSyncedMoves = 0;
 let onlineRoomStatus = 'idle'; // 'idle', 'waiting', 'active', 'closed', 'abandoned', 'draw', 'finished'
+
+function stopOnlineRoomTimers() {
+    if (onlineHeartbeatInterval) {
+        clearInterval(onlineHeartbeatInterval);
+        onlineHeartbeatInterval = null;
+    }
+    if (onlineDisconnectCheckInterval) {
+        clearInterval(onlineDisconnectCheckInterval);
+        onlineDisconnectCheckInterval = null;
+    }
+}
+
+function hideArenaInGameModals() {
+    ['draw-modal', 'draw-respond-modal', 'resign-modal', 'promotion-modal'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+    });
+}
 
 function saveActiveOnlineRoomSession(sessionObj) {
     try {
@@ -1759,6 +1853,8 @@ function hideOnlineCopyBar() {
 }
 
 function leaveAndClearOnlineRoom(reason = 'left') {
+    stopOnlineRoomTimers();
+    hideArenaInGameModals();
     if (onlineUnsubscribe) {
         try { onlineUnsubscribe(); } catch (e) {}
         onlineUnsubscribe = null;
@@ -1766,6 +1862,7 @@ function leaveAndClearOnlineRoom(reason = 'left') {
     const prevCode = onlineRoomCode;
     const prevSide = onlineMySide;
     onlineRoomCode = null;
+    onlineSessionId = '';
     onlineRoomStatus = 'idle';
     onlineLastSyncedMoves = 0;
     saveActiveOnlineRoomSession(null);
@@ -1803,11 +1900,19 @@ function checkDailyLoginStreak() {
 }
 
 function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = false) {
+    if (isGameOver) return false;
+    if (!from || !to || !onBoard(from.r, from.c) || !onBoard(to.r, to.c)) return false;
     const movingPiece = board[from.r][from.c];
-    if (!movingPiece) return;
+    if (!movingPiece || movingPiece.color !== turn) return false;
+    const legals = getLegalMoves(from.r, from.c);
+    const legalMove = legals.find(m => m.r === to.r && m.c === to.c);
+    if (!legalMove) {
+        console.warn('Rejected illegal chess move:', from, to, isRemoteOnlineMove ? '(remote)' : '(local)');
+        return false;
+    }
     clearActiveHint(false);
     
-    const isEpCapture = !!(to.isEnPassant || (movingPiece.type === 'p' && from.c !== to.c && !board[to.r][to.c]));
+    const isEpCapture = !!(legalMove.isEnPassant || (movingPiece.type === 'p' && from.c !== to.c && !board[to.r][to.c]));
     const capturedPiece = board[to.r][to.c] || (isEpCapture ? board[from.r][to.c] : null);
     const prevPosKey = getPositionRepetitionKey(board, turn, getEnPassantTargetFromMove(lastMove));
     
@@ -1845,10 +1950,10 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
     }
     
     // Handle Castling Rook move & En Passant capture removal
-    if (to.isCastling === 'kingside') {
+    if (legalMove.isCastling === 'kingside') {
         board[from.r][5] = { ...board[from.r][7], hasMoved: true };
         board[from.r][7] = null;
-    } else if (to.isCastling === 'queenside') {
+    } else if (legalMove.isCastling === 'queenside') {
         board[from.r][3] = { ...board[from.r][0], hasMoved: true };
         board[from.r][0] = null;
     } else if (isEpCapture) {
@@ -1865,7 +1970,7 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
 
     if (gameMode === 'online' && !isRemoteOnlineMove && onlineRoomCode && typeof fbSendOnlineMove === 'function') {
         onlineLastSyncedMoves = history.length;
-        fbSendOnlineMove(onlineRoomCode, { from, to, promo: effectivePromo || null }, history.length);
+        fbSendOnlineMove(onlineRoomCode, { from, to, promo: effectivePromo || null }, history.length, onlineSessionId);
     }
     
     lastMove = { from, to, piece: finalPiece };
@@ -1915,20 +2020,20 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
         } else {
             concludeMatchAsDraw('Stalemate! The match ends in a draw.');
         }
-        return;
+        return true;
     }
 
     if (isInsufficientMatingMaterial(board)) {
         concludeMatchAsDraw('Draw by insufficient mating material! Neither army can force checkmate.');
-        return;
+        return true;
     }
     if (currentRepCount >= 5) {
         concludeMatchAsDraw('Automatic Draw by fivefold repetition!');
-        return;
+        return true;
     }
     if (halfmoveClock >= 150) {
         concludeMatchAsDraw('Automatic Draw by the 75-move rule!');
-        return;
+        return true;
     }
     if ((currentRepCount >= 3 || halfmoveClock >= 100) && (history.length - lastClaimableDrawPromptPly >= 4) && (gameMode !== 'ai' || turn === playerSide)) {
         lastClaimableDrawPromptPly = history.length;
@@ -1939,6 +2044,7 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
     if (gameMode === 'ai' && turn === botSide && !isGameOver) {
         aiMoveTimeout = setTimeout(() => make2PlayerAIMove(false), 100);
     }
+    return true;
 }
 
 function triggerDefeatLightning2P(kingSq) {
@@ -3977,7 +4083,7 @@ async function markPuzzleCompletedToday(idx, proofMoveUci = '') {
             // Never grant additional points or increment tactics count on replay or past daily cap
             if (wasAlreadyRewarded || atDailyLimit) {
                 writeDailyPuzzleState(st, dateStr);
-                refreshDailyPuzzlesUI();
+                refreshDailyPuzzlesUI(false);
                 return { awarded: false, alreadyRewarded: true, pointsAwarded: 0 };
             }
 
@@ -4001,7 +4107,7 @@ async function markPuzzleCompletedToday(idx, proofMoveUci = '') {
                     playerProfile.points = txRes.totalPoints;
                     playerProfile.puzzles = txRes.puzzlesSolved;
                     saveProfile();
-                    refreshDailyPuzzlesUI();
+                    refreshDailyPuzzlesUI(false);
                     if (st.completedSlots.length >= DAILY_FREE_PUZZLE_COUNT) {
                         updatePuzzleStreakOnCompletion();
                     }
@@ -4012,7 +4118,7 @@ async function markPuzzleCompletedToday(idx, proofMoveUci = '') {
                     if (!st.rewardedIds.includes(stablePuzzleId)) st.rewardedIds.push(stablePuzzleId);
                     appendPersistentRewardedLedger(claimLockKey);
                     writeDailyPuzzleState(st, dateStr);
-                    refreshDailyPuzzlesUI();
+                    refreshDailyPuzzlesUI(false);
                     return { awarded: false, alreadyRewarded: true, pointsAwarded: 0 };
                 }
             } else {
@@ -4024,7 +4130,7 @@ async function markPuzzleCompletedToday(idx, proofMoveUci = '') {
                 playerProfile.puzzles = (playerProfile.puzzles || 0) + 1;
                 playerProfile.points = (playerProfile.points || 0) + canonicalPoints;
                 saveProfile();
-                refreshDailyPuzzlesUI();
+                refreshDailyPuzzlesUI(false);
                 if (st.completedSlots.length >= DAILY_FREE_PUZZLE_COUNT) {
                     updatePuzzleStreakOnCompletion();
                 }
@@ -4079,10 +4185,10 @@ function updatePuzzleStreakOnCompletion() {
     checkAndUnlockAchievements();
 }
 
-function refreshDailyPuzzlesUI() {
+function refreshDailyPuzzlesUI(redrawBoard = true) {
     renderPuzzleProgressPills();
     renderPuzzleStreak();
-    renderCurrentPuzzle();
+    if (redrawBoard) renderCurrentPuzzle();
     renderMainMenuUI();
 }
 
@@ -4142,6 +4248,8 @@ function renderPuzzleProgressPills() {
         pill.title = completed.includes(idx) ? `Daily #${idx + 1} (${pz.title} - Completed)` : `Daily #${idx + 1} (${pz.title})`;
         
         pill.addEventListener('click', () => {
+            if (isPuzzleNavLocked) return;
+            cancelPendingPuzzleReply();
             customInfiniteOverride = null;
             currentPuzzleIdx = idx;
             pzCurrentStep = 0;
@@ -4153,7 +4261,39 @@ function renderPuzzleProgressPills() {
     });
 }
 
+let pzReplyTimeout = null;
+let activePuzzleClaimPromise = null;
+let currentPuzzleRenderId = 0;
+let isPuzzleNavLocked = false;
+const pzFenCache = new Map();
+
+function cancelPendingPuzzleReply() {
+    if (pzReplyTimeout) {
+        clearTimeout(pzReplyTimeout);
+        pzReplyTimeout = null;
+    }
+}
+
+function preloadPuzzleEntry(pz) {
+    if (!pz || !pz.fen) return;
+    if (!pzFenCache.has(pz.fen)) {
+        const parsed = parseFenState(pz.fen);
+        pzFenCache.set(pz.fen, parsed);
+    }
+    const cached = pzFenCache.get(pz.fen);
+    if (cached && cached.board && typeof getPieceSvg === 'function') {
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const p = cached.board[r][c];
+                if (p) getPieceSvg(p.color, p.type);
+            }
+        }
+    }
+}
+
 function renderCurrentPuzzle() {
+    cancelPendingPuzzleReply();
+    const renderId = ++currentPuzzleRenderId;
     const pz = getActivePuzzle();
     if (!pz) return;
     
@@ -4224,10 +4364,11 @@ function renderCurrentPuzzle() {
     // Never reveal or pre-play the solution position when opening a puzzle.
     pzCurrentStep = 0;
     pzHintLevel = 0;
-    const initialPzState = parseFenState(pz.fen);
-    let pzBoard = initialPzState.board;
-    let pzEnPassant = initialPzState.enPassant;
-    const pzPlayerColor = initialPzState.turn || 'white';
+    const cachedState = pzFenCache.get(pz.fen) || parseFenState(pz.fen);
+    if (!pzFenCache.has(pz.fen)) pzFenCache.set(pz.fen, cachedState);
+    let pzBoard = cloneBoard(cachedState.board);
+    let pzEnPassant = cachedState.enPassant ? { ...cachedState.enPassant } : null;
+    const pzPlayerColor = cachedState.turn || 'white';
     const pzOppColor = pzPlayerColor === 'white' ? 'black' : 'white';
     let pzForcedReplyMove = null;
     
@@ -4299,8 +4440,17 @@ function renderCurrentPuzzle() {
                     drawPzBoard();
                     audio.victory();
                     triggerHaptic('victory');
+                    const solveRenderId = currentPuzzleRenderId;
                     if (pzMode === 'daily') {
-                        const claimRes = await markPuzzleCompletedToday(currentPuzzleIdx, proofMoveUci);
+                        const claimPromise = markPuzzleCompletedToday(currentPuzzleIdx, proofMoveUci);
+                        activePuzzleClaimPromise = claimPromise;
+                        let claimRes = null;
+                        try {
+                            claimRes = await claimPromise;
+                        } finally {
+                            if (activePuzzleClaimPromise === claimPromise) activePuzzleClaimPromise = null;
+                        }
+                        if (solveRenderId !== currentPuzzleRenderId) return;
                         const unlockedExtra = isExtraPuzzleUnlockedToday();
                         const completedAfter = getCompletedPuzzlesToday();
                         const allSixDone = unlockedExtra && completedAfter.length >= DAILY_MAX_PUZZLE_COUNT;
@@ -4318,6 +4468,7 @@ function renderCurrentPuzzle() {
                             showToast(msg, 'info');
                         }
                     } else {
+                        if (solveRenderId !== currentPuzzleRenderId) return;
                         const msg = `✅ ${statusText} (Practice Mode — 0 extra pts)`;
                         if (feedbackEl) feedbackEl.innerHTML = `<span style="color:#22c55e;">${msg}</span>`;
                         showToast(msg, 'info');
@@ -4421,7 +4572,11 @@ function renderCurrentPuzzle() {
                             isProcessingReply = true;
                             if (feedbackEl) feedbackEl.innerHTML = '<span style="color:var(--primary);">⚡ Great move! Opponent responding...</span>';
 
-                            setTimeout(() => {
+                            cancelPendingPuzzleReply();
+                            const scheduledRenderId = currentPuzzleRenderId;
+                            pzReplyTimeout = setTimeout(() => {
+                                pzReplyTimeout = null;
+                                if (scheduledRenderId !== currentPuzzleRenderId) return;
                                 const oppMove = pzForcedReplyMove;
                                 if (oppMove && pzBoard[oppMove.from.r] && pzBoard[oppMove.from.r][oppMove.from.c]) {
                                     const oppRes = applyChessMove(pzBoard, oppMove.from, oppMove.to, oppMove.promo || null);
@@ -4435,7 +4590,7 @@ function renderCurrentPuzzle() {
                                 isProcessingReply = false;
                                 if (feedbackEl) feedbackEl.innerHTML = '<span style="color:var(--yellow);">⚡ Your turn! Deliver the finishing move.</span>';
                                 drawPzBoard();
-                            }, 480);
+                            }, 320);
                         } else {
                             const failMsg = pz.solutionType === 'mate1'
                                 ? '❌ Not checkmate — look for a 1-move checkmate!'
@@ -4592,6 +4747,7 @@ function switchTab(tabId) {
     currentTab = tabId;
     if (tabId !== 'arena' && tabId !== 'battle') {
         clearActiveHint(false);
+        hideArenaInGameModals();
         // If host navigates away from Arena while still waiting for an opponent, close & invalidate the waiting room
         if (gameMode === 'online' && onlineRoomCode && onlineRoomStatus === 'waiting') {
             leaveAndClearOnlineRoom('left');
@@ -4791,7 +4947,7 @@ function setupEventListeners() {
                 if (onlineSec) onlineSec.classList.remove('hidden');
                 if (sideSec) sideSec.classList.add('hidden');
                 if (diffSec) diffSec.classList.add('hidden');
-                if (startBtnRow) startBtnRow.classList.add('hidden');
+                if (startBtnRow) startBtnRow.classList.remove('hidden');
             });
         }
     }
@@ -4870,6 +5026,15 @@ function setupEventListeners() {
         homeStartBtn.addEventListener('click', () => {
             if (mandatoryUpdateRequired) {
                 showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+                return;
+            }
+            if (modeOnlineBtn && modeOnlineBtn.classList.contains('active')) {
+                const codeVal = document.getElementById('online-room-code-input')?.value?.trim() || '';
+                if (/^\d{6}$/.test(codeVal) && joinRoomBtn) {
+                    joinRoomBtn.click();
+                } else if (createRoomBtn) {
+                    createRoomBtn.click();
+                }
                 return;
             }
             // Clear any leftover Online Friend room before starting vs AI or Pass & Play
@@ -5027,16 +5192,29 @@ function setupEventListeners() {
         });
     }
     if (drawConfirmBtn) {
-        drawConfirmBtn.addEventListener('click', () => {
+        drawConfirmBtn.addEventListener('click', async () => {
             if (drawModal) drawModal.classList.add('hidden');
             if (isGameOver || isGamePaused) return;
             
-            if (gameMode === 'online' && onlineRoomCode && typeof fbDb !== 'undefined' && fbDb) {
-                fbDb.collection('rooms').doc(String(onlineRoomCode)).update({
-                    drawOfferBy: onlineMySide,
-                    drawOfferTs: Date.now()
-                }).catch(() => {});
-                showToast('🤝 Draw offer sent to your opponent!', 'info', 4000);
+            if (gameMode === 'online' && onlineRoomCode) {
+                if (typeof fbSendDrawOfferTx === 'function') {
+                    const res = await fbSendDrawOfferTx(onlineRoomCode, onlineMySide, onlineSessionId, history.length);
+                    if (res && res.ok) {
+                        showToast('🤝 Draw offer sent to your opponent!', 'info', 4000);
+                    } else if (res && res.reason === 'offer_already_pending') {
+                        showToast('⚠️ A draw offer is already pending.', 'warning', 3000);
+                    } else {
+                        showToast('⚠️ Could not send draw offer.', 'warning', 3000);
+                    }
+                } else if (typeof fbDb !== 'undefined' && fbDb) {
+                    fbDb.collection('rooms').doc(String(onlineRoomCode)).update({
+                        drawOfferBy: onlineMySide,
+                        drawOfferStatus: 'pending',
+                        drawOfferPly: history.length,
+                        drawOfferTs: Date.now()
+                    }).catch(() => {});
+                    showToast('🤝 Draw offer sent to your opponent!', 'info', 4000);
+                }
                 return;
             }
             if (gameMode === 'ai') {
@@ -5074,19 +5252,39 @@ function setupEventListeners() {
         });
     }
     if (drawAcceptBtn) {
-        drawAcceptBtn.addEventListener('click', () => {
+        drawAcceptBtn.addEventListener('click', async () => {
             if (drawRespondModal) drawRespondModal.classList.add('hidden');
             if (isGameOver) return;
             const wasAiOffer = pendingAiDrawOffer;
             pendingAiDrawOffer = false;
 
-            if (gameMode === 'online' && onlineRoomCode && typeof fbDb !== 'undefined' && fbDb) {
-                fbDb.collection('rooms').doc(String(onlineRoomCode)).update({
-                    status: 'draw',
-                    drawOfferBy: null,
-                    drawAcceptedBy: onlineMySide,
-                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                }).catch(() => {});
+            if (gameMode === 'online' && onlineRoomCode) {
+                drawAcceptBtn.disabled = true;
+                try {
+                    if (typeof fbRespondDrawOfferTx === 'function') {
+                        const res = await fbRespondDrawOfferTx(
+                            onlineRoomCode,
+                            onlineMySide,
+                            true,
+                            window._lastOnlineDrawOfferId || '',
+                            onlineSessionId
+                        );
+                        if (!res || !res.ok) {
+                            showToast('⚠️ That draw offer is no longer active.', 'warning', 3000);
+                            return;
+                        }
+                    } else if (typeof fbDb !== 'undefined' && fbDb) {
+                        await fbDb.collection('rooms').doc(String(onlineRoomCode)).update({
+                            status: 'draw',
+                            drawOfferBy: null,
+                            drawOfferStatus: 'accepted',
+                            drawAcceptedBy: onlineMySide,
+                            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                    }
+                } finally {
+                    drawAcceptBtn.disabled = false;
+                }
             }
             const msg = wasAiOffer
                 ? `Draw Agreed! You accepted ${playerNames[botSide] || activeBotIdentity.name}'s draw offer. 🤝`
@@ -5096,16 +5294,30 @@ function setupEventListeners() {
         });
     }
     if (drawDeclineBtn) {
-        drawDeclineBtn.addEventListener('click', () => {
+        drawDeclineBtn.addEventListener('click', async () => {
             if (drawRespondModal) drawRespondModal.classList.add('hidden');
             const wasAiOffer = pendingAiDrawOffer;
             pendingAiDrawOffer = false;
 
-            if (gameMode === 'online' && onlineRoomCode && typeof fbDb !== 'undefined' && fbDb) {
+            if (gameMode === 'online' && onlineRoomCode) {
                 lastOnlineDeclinedOfferToken = String(window._lastOnlineDrawOfferToken || '');
-                fbDb.collection('rooms').doc(String(onlineRoomCode)).update({
-                    drawOfferBy: null
-                }).catch(() => {});
+                window._lastOnlineDrawOfferId = '';
+                if (typeof fbRespondDrawOfferTx === 'function') {
+                    await fbRespondDrawOfferTx(
+                        onlineRoomCode,
+                        onlineMySide,
+                        false,
+                        '',
+                        onlineSessionId
+                    ).catch(() => {});
+                } else if (typeof fbDb !== 'undefined' && fbDb) {
+                    fbDb.collection('rooms').doc(String(onlineRoomCode)).update({
+                        drawOfferBy: null,
+                        drawOfferStatus: 'declined',
+                        drawDeclinedBy: onlineMySide,
+                        drawOfferTs: Date.now()
+                    }).catch(() => {});
+                }
             }
 
             showToast('Draw offer declined! The battle continues ⚔️');
@@ -5351,16 +5563,33 @@ function setupEventListeners() {
     });
     
     if (puzzlePrevBtn) {
-        puzzlePrevBtn.addEventListener('click', () => {
+        puzzlePrevBtn.addEventListener('click', async () => {
+            if (isPuzzleNavLocked) return;
+            isPuzzleNavLocked = true;
+            cancelPendingPuzzleReply();
+            const origHtml = puzzlePrevBtn.innerHTML;
+            if (activePuzzleClaimPromise) {
+                puzzlePrevBtn.disabled = true;
+                puzzlePrevBtn.textContent = '⏳...';
+                try { await activePuzzleClaimPromise; } catch (e) {}
+            }
             customInfiniteOverride = null;
             pzCurrentStep = 0;
             pzHintLevel = 0;
             if (pzMode === 'practice') {
                 pzPracticeIdx = (pzPracticeIdx + pzPracticePool.length - 1) % pzPracticePool.length;
             } else {
+                PUZZLES = getDailyPuzzlesForToday();
                 currentPuzzleIdx = (currentPuzzleIdx + PUZZLES.length - 1) % PUZZLES.length;
             }
             renderCurrentPuzzle();
+            const unlock = () => {
+                puzzlePrevBtn.innerHTML = origHtml;
+                puzzlePrevBtn.disabled = false;
+                isPuzzleNavLocked = false;
+            };
+            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(unlock);
+            else unlock();
         });
     }
 // Stockfish-Verified Infinite Puzzle Generator
@@ -5455,18 +5684,40 @@ function generateStockfishInfinitePuzzle(callback) {
 }
 
     if (puzzleNextBtn) {
-        puzzleNextBtn.addEventListener('click', () => {
+        puzzleNextBtn.addEventListener('click', async () => {
+            if (isPuzzleNavLocked) return;
+            isPuzzleNavLocked = true;
+            cancelPendingPuzzleReply();
+            const origHtml = puzzleNextBtn.innerHTML;
+            if (activePuzzleClaimPromise) {
+                puzzleNextBtn.disabled = true;
+                puzzleNextBtn.textContent = '⏳ Loading...';
+                try { await activePuzzleClaimPromise; } catch (e) {}
+            }
             customInfiniteOverride = null;
             pzCurrentStep = 0;
             pzHintLevel = 0;
             if (pzMode === 'practice') {
                 selectRandomPracticePuzzle(pzPracticeDiff);
                 renderCurrentPuzzle();
-                return;
+            } else {
+                PUZZLES = getDailyPuzzlesForToday();
+                currentPuzzleIdx = (currentPuzzleIdx + 1) % PUZZLES.length;
+                renderCurrentPuzzle();
+                if (PUZZLES.length > 1) {
+                    preloadPuzzleEntry(PUZZLES[(currentPuzzleIdx + 1) % PUZZLES.length]);
+                }
             }
-            PUZZLES = getDailyPuzzlesForToday();
-            currentPuzzleIdx = (currentPuzzleIdx + 1) % PUZZLES.length;
-            renderCurrentPuzzle();
+            const finishNav = () => {
+                puzzleNextBtn.innerHTML = origHtml;
+                puzzleNextBtn.disabled = false;
+                isPuzzleNavLocked = false;
+            };
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => requestAnimationFrame(finishNav));
+            } else {
+                finishNav();
+            }
         });
     }
     if (puzzleHintBtn) {
@@ -6779,6 +7030,8 @@ function startNew2PlayerGame() {
     } else {
         hideOnlineCopyBar();
     }
+    currentMatchSessionId = `${gameMode}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    hideArenaInGameModals();
     isGameOver = false;
     isGamePaused = false;
     isMatchActive = true;
@@ -7861,8 +8114,10 @@ window.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('keydown', unlockAudioAndStartBgm, { once: true, passive: true });
 
     // Book-Style Intro (First Launch) & What's New (Once Per Update)
-    // Immediate Mandatory Update Check (non-cached server fetch with retries on startup)
+    // Immediate Mandatory Update Check (non-cached server fetch with retries + live Firestore listener)
     enforceMandatoryUpdateCheck();
+    setTimeout(() => { if (typeof ensureMandatoryUpdateRealtimeListener === 'function') ensureMandatoryUpdateRealtimeListener(); }, 900);
+    setTimeout(() => { if (typeof ensureMandatoryUpdateRealtimeListener === 'function') ensureMandatoryUpdateRealtimeListener(); }, 3000);
 
     // Real-time Firebase Auth session sync (Web & Android): restores cloud profile & guarantees global leaderboard registration
     if (typeof fbAttachAuthListener === 'function') {
@@ -8028,12 +8283,20 @@ window.addEventListener('DOMContentLoaded', () => {
     const roomCodeInput = document.getElementById('online-room-code-input');
 
     function startOnlineMatch(code, mySide, oppInfoOrName, oppAvatarUrl = '', initialRoomData = null) {
+        stopOnlineRoomTimers();
+        hideArenaInGameModals();
         if (onlineUnsubscribe) {
             try { onlineUnsubscribe(); } catch (e) {}
             onlineUnsubscribe = null;
         }
         gameMode = 'online';
         onlineRoomCode = code;
+        onlineSessionId = (initialRoomData && initialRoomData.sessionId)
+            ? String(initialRoomData.sessionId)
+            : ((typeof window !== 'undefined' && window._lastCreatedRoomSession && window._lastCreatedRoomSession.code === code)
+                ? String(window._lastCreatedRoomSession.sessionId)
+                : ('sess_' + code + '_' + Date.now().toString(36)));
+        currentMatchSessionId = `online_${onlineSessionId}_${code}`;
         onlineMySide = mySide;
         playerSide = mySide;
         botSide = mySide === 'white' ? 'black' : 'white';
@@ -8067,7 +8330,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const myTag = document.getElementById('player-name-tag');
         const mySub = document.getElementById('player-sub-tag');
         if (myAvatarEl) renderMiniAvatar(myAvatarEl, playerProfile.avatarUrl || '', playerProfile.avatar || '👑');
-        if (myTag) setElementNameWithBadge(myTag, playerProfile.name || 'You', getAuthoritativeUserUid());
+        if (myTag) setElementNameWithBadge(myTag, playerProfile.name || 'You', getAuthoritativeUserUid(), '', isAuthoritativeEmailVerified());
         if (mySub) mySub.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Online Player';
 
         // Top bar ALWAYS shows ONLY opponent's info (never local user's profile)
@@ -8156,6 +8419,13 @@ window.addEventListener('DOMContentLoaded', () => {
         if (typeof fbListenOnlineRoom === 'function') {
             let lastNetWarnTs = 0;
             let wasDisconnected = false;
+            if (typeof fbMarkOnlineDisconnected === 'function') {
+                onlineHeartbeatInterval = setInterval(() => {
+                    if (gameMode === 'online' && onlineRoomCode === code && onlineRoomStatus === 'active' && !isGameOver) {
+                        fbMarkOnlineDisconnected(code, onlineMySide, false, onlineSessionId);
+                    }
+                }, 5000);
+            }
             onlineUnsubscribe = fbListenOnlineRoom(code, (data) => {
                 if (!data || gameMode !== 'online' || onlineRoomCode !== code) return;
 
@@ -8176,6 +8446,8 @@ window.addEventListener('DOMContentLoaded', () => {
                 if (data._roomDeleted) {
                     if (!isGameOver) {
                         stopClock();
+                        stopOnlineRoomTimers();
+                        hideArenaInGameModals();
                         isGameOver = true;
                         isMatchActive = false;
                         onlineRoomStatus = 'closed';
@@ -8183,6 +8455,10 @@ window.addEventListener('DOMContentLoaded', () => {
                         hideOnlineCopyBar();
                         showToast('Online room was closed.', 'info', 4000);
                     }
+                    return;
+                }
+
+                if (data.sessionId && onlineSessionId && data.sessionId !== onlineSessionId) {
                     return;
                 }
 
@@ -8214,13 +8490,36 @@ window.addEventListener('DOMContentLoaded', () => {
                     if (codeDisp) codeDisp.value = '';
                 }
 
+                const oppDisconnected = !!(data.status === 'active' && data.disconnectedSide && data.disconnectedSide !== onlineMySide && data.disconnectedAt);
                 if (liveOpp.name) {
                     const oppSide = onlineMySide === 'white' ? 'black' : 'white';
                     playerNames[oppSide] = liveOpp.name;
                     const statusLabel = data.status === 'abandoned'
                         ? 'Left Match 🔴'
-                        : (data.status === 'draw' || data.status === 'finished' ? 'Match Ended' : 'Connected 🟢');
+                        : ((data.status === 'draw' || data.status === 'finished')
+                            ? 'Match Ended'
+                            : (oppDisconnected ? 'Reconnecting... ⏳' : 'Connected 🟢'));
                     updateOppUI(liveOpp, statusLabel);
+                }
+
+                // Enforce 20s disconnect grace window before awarding forfeit victory
+                if (oppDisconnected && !isGameOver) {
+                    const elapsedMs = Date.now() - Number(data.disconnectedAt || 0);
+                    const graceMs = typeof ONLINE_RECONNECT_GRACE_MS === 'number' ? ONLINE_RECONNECT_GRACE_MS : 20000;
+                    if (elapsedMs >= graceMs && typeof fbClaimOnlineDisconnectForfeitTx === 'function') {
+                        fbClaimOnlineDisconnectForfeitTx(code, onlineMySide, onlineSessionId);
+                    } else if (!onlineDisconnectCheckInterval && typeof fbClaimOnlineDisconnectForfeitTx === 'function') {
+                        const waitMs = Math.max(500, graceMs - elapsedMs + 250);
+                        onlineDisconnectCheckInterval = setTimeout(() => {
+                            onlineDisconnectCheckInterval = null;
+                            if (gameMode === 'online' && onlineRoomCode === code && onlineRoomStatus === 'active' && !isGameOver) {
+                                fbClaimOnlineDisconnectForfeitTx(code, onlineMySide, onlineSessionId);
+                            }
+                        }, waitMs);
+                    }
+                } else if (onlineDisconnectCheckInterval) {
+                    clearTimeout(onlineDisconnectCheckInterval);
+                    onlineDisconnectCheckInterval = null;
                 }
 
                 if (wasDisconnected && data.status === 'active') {
@@ -8234,6 +8533,8 @@ window.addEventListener('DOMContentLoaded', () => {
 
                 if (data.status === 'closed' && !isGameOver) {
                     stopClock();
+                    stopOnlineRoomTimers();
+                    hideArenaInGameModals();
                     isGameOver = true;
                     isMatchActive = false;
                     saveActiveOnlineRoomSession(null);
@@ -8243,6 +8544,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 }
 
                 if (data.status === 'draw' && !isGameOver) {
+                    stopOnlineRoomTimers();
                     const modalEl = document.getElementById('draw-respond-modal');
                     if (modalEl) modalEl.classList.add('hidden');
                     saveActiveOnlineRoomSession(null);
@@ -8251,21 +8553,47 @@ window.addEventListener('DOMContentLoaded', () => {
                     return;
                 }
 
-                if (data.drawOfferBy && data.drawOfferBy !== onlineMySide && !isGameOver) {
-                    const offerToken = `${data.drawOfferBy}:${data.drawOfferTs || data.movesCount || 0}`;
+                // Notify sender if opponent declined pending draw offer (once per offer timestamp)
+                if (data.status === 'active' && data.drawOfferStatus === 'declined' && data.drawDeclinedBy && data.drawDeclinedBy !== onlineMySide && data.drawOfferTs && data.drawOfferTs !== window._lastDeclinedToastTs && !isGameOver) {
+                    window._lastDeclinedToastTs = data.drawOfferTs;
+                    if (currentTab === 'arena' || currentTab === 'battle') {
+                        showToast('Draw offer declined. The battle continues ⚔️', 'info', 3000);
+                    }
+                }
+
+                const drawRespondEl = document.getElementById('draw-respond-modal');
+                const offerExpiredOrInactive = (data.drawOfferStatus && data.drawOfferStatus !== 'pending') ||
+                    !data.drawOfferBy ||
+                    (data.drawOfferExpiresAt && Date.now() > Number(data.drawOfferExpiresAt)) ||
+                    (typeof data.drawOfferPly === 'number' && data.drawOfferPly >= 0 && data.drawOfferPly !== history.length);
+                if (offerExpiredOrInactive && drawRespondEl && !drawRespondEl.classList.contains('hidden')) {
+                    drawRespondEl.classList.add('hidden');
+                }
+
+                if (data.status === 'active' &&
+                    data.drawOfferBy &&
+                    data.drawOfferBy !== onlineMySide &&
+                    (!data.drawOfferStatus || data.drawOfferStatus === 'pending') &&
+                    (!data.drawOfferExpiresAt || Date.now() <= Number(data.drawOfferExpiresAt)) &&
+                    (typeof data.drawOfferPly !== 'number' || data.drawOfferPly < 0 || data.drawOfferPly === history.length) &&
+                    !isGameOver &&
+                    (currentTab === 'arena' || currentTab === 'battle')) {
+                    const offerToken = `${data.drawOfferId || data.drawOfferTs || data.movesCount || 0}:${data.drawOfferBy}:${data.drawOfferTs || 0}`;
                     if (offerToken !== lastOnlineDeclinedOfferToken) {
                         window._lastOnlineDrawOfferToken = offerToken;
-                        const modalEl = document.getElementById('draw-respond-modal');
+                        window._lastOnlineDrawOfferId = data.drawOfferId || '';
                         const titleEl = document.getElementById('draw-respond-title');
                         const descEl = document.getElementById('draw-respond-desc');
                         if (titleEl) titleEl.textContent = 'DRAW OFFER 🤝';
-                        if (descEl) descEl.textContent = 'Your opponent is offering a draw. Do you accept?';
-                        if (modalEl) modalEl.classList.remove('hidden');
+                        if (descEl) descEl.textContent = `${liveOpp.name || 'Your opponent'} is offering a draw. Do you accept?`;
+                        if (drawRespondEl) drawRespondEl.classList.remove('hidden');
                     }
                 }
 
                 if (data.status === 'abandoned' && !isGameOver) {
                     stopClock();
+                    stopOnlineRoomTimers();
+                    hideArenaInGameModals();
                     isGameOver = true;
                     isMatchActive = false;
                     saveActiveOnlineRoomSession(null);
@@ -8278,12 +8606,13 @@ window.addEventListener('DOMContentLoaded', () => {
                     return;
                 }
 
-                // Catch up any missed moves (handles reconnects & simultaneous updates seamlessly)
+                // Catch up any missed moves (handles reconnects & simultaneous updates seamlessly with FIDE validation)
                 if (Array.isArray(data.moves) && data.moves.length > history.length) {
                     for (let idx = history.length; idx < data.moves.length; idx++) {
                         const mv = data.moves[idx];
                         if (mv && mv.from && mv.to && !isGameOver) {
-                            execute2PlayerMove(mv.from, mv.to, mv.promo || null, true);
+                            const okMove = execute2PlayerMove(mv.from, mv.to, mv.promo || null, true);
+                            if (!okMove) break;
                         }
                     }
                     onlineLastSyncedMoves = Math.max(onlineLastSyncedMoves, data.moves.length, Number(data.movesCount) || 0);
@@ -8297,11 +8626,25 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Close waiting room on tab close/navigation away if no opponent joined yet; preserve active match for reload recovery
+    // Close waiting room if no opponent joined; for active match mark temporarily disconnected (20s reconnect grace)
     window.addEventListener('pagehide', () => {
-        if (gameMode === 'online' && onlineRoomCode && onlineRoomStatus === 'waiting' && typeof fbLeaveOnlineRoom === 'function') {
-            saveActiveOnlineRoomSession(null);
-            fbLeaveOnlineRoom(onlineRoomCode, onlineMySide, 'left');
+        if (gameMode === 'online' && onlineRoomCode) {
+            if (onlineRoomStatus === 'waiting' && typeof fbLeaveOnlineRoom === 'function') {
+                saveActiveOnlineRoomSession(null);
+                fbLeaveOnlineRoom(onlineRoomCode, onlineMySide, 'left');
+            } else if (onlineRoomStatus === 'active' && !isGameOver && typeof fbMarkOnlineDisconnected === 'function') {
+                fbMarkOnlineDisconnected(onlineRoomCode, onlineMySide, true, onlineSessionId);
+            }
+        }
+    });
+    window.addEventListener('offline', () => {
+        if (gameMode === 'online' && onlineRoomCode && onlineRoomStatus === 'active' && !isGameOver) {
+            showToast('⚠️ Connection dropped — waiting for reconnection...', 'warning', 3500);
+        }
+    });
+    window.addEventListener('online', () => {
+        if (gameMode === 'online' && onlineRoomCode && onlineRoomStatus === 'active' && !isGameOver && typeof fbMarkOnlineDisconnected === 'function') {
+            fbMarkOnlineDisconnected(onlineRoomCode, onlineMySide, false, onlineSessionId);
         }
     });
 
@@ -8352,7 +8695,10 @@ window.addEventListener('DOMContentLoaded', () => {
                     clockLimit: matchClockLimit
                 });
                 showToast(`🌐 Room #${code} created! Share this code with your friend.`, 'success', 8000);
-                startOnlineMatch(code, 'white', { name: '', status: 'waiting' }, '', { status: 'waiting', clockLimit: matchClockLimit });
+                const createdSessId = (typeof window !== 'undefined' && window._lastCreatedRoomSession && window._lastCreatedRoomSession.code === code)
+                    ? window._lastCreatedRoomSession.sessionId
+                    : '';
+                startOnlineMatch(code, 'white', { name: '', status: 'waiting' }, '', { status: 'waiting', clockLimit: matchClockLimit, sessionId: createdSessId });
             } catch (e) {
                 showToast(`❌ ${e.message || 'Could not create room.'}`, 'error');
             }

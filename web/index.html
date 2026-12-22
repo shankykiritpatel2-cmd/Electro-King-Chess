@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=60">
+    <link rel="stylesheet" href="styles.css?v=61">
     <!-- PWA Manifest link -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
@@ -291,7 +291,7 @@
                                 </button>
                                 <button type="button" class="diff-btn-card" id="diff-btn-hard" data-diff="3">
                                     <span class="diff-btn-title">♜ Hard</span>
-                                    <span class="diff-btn-sub">Advanced (1700 Elo)</span>
+                                    <span class="diff-btn-sub">Advanced</span>
                                 </button>
                                 <button type="button" class="diff-btn-card" id="diff-btn-difficult" data-diff="4">
                                     <span class="diff-btn-title">♛ Difficult</span>
@@ -590,7 +590,7 @@
                                 <span class="bot-rec-icon">♜</span>
                                 <div class="bot-rec-name-group">
                                     <span class="bot-rec-name">Titan</span>
-                                    <span class="bot-rec-sub">Hard • Advanced (1700 Elo)</span>
+                                    <span class="bot-rec-sub">Hard • Advanced</span>
                                 </div>
                                 <span class="bot-rec-score" id="rec-bot-3">0W - 0L - 0D</span>
                             </div>
@@ -1457,12 +1457,12 @@
     <!-- WHAT'S NEW AFTER UPDATE MODAL (SHOWN ONCE PER VERSION) -->
     <div class="modal-overlay hidden" id="whats-new-modal" style="z-index: 9997;">
         <div class="modal-card" style="max-width:420px;">
-            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.12 ⚡</h2>
+            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.13 ⚡</h2>
             <p class="modal-sub" style="text-align:center;">Latest improvements &amp; fixes</p>
             <ul style="font-size:0.84rem; color:#e2e8f0; line-height:1.6; padding-left:18px; margin:10px 0 16px;">
-                <li><b>Online Friend Match Overhaul:</b> Proper room lifecycle locking, self-join/duplicate account prevention, clean departure handling, auto-hiding Copy Code bar once joined, and accurate opponent-only profile cards.</li>
-                <li><b>Streamlined Arena Controls:</b> Removed redundant Quit controls and refined responsive alignment so board, timers, and buttons never overlap.</li>
-                <li><b>Mandatory App Update Gate:</b> Startup server-verified semantic version check (`appConfig/settings.minVersion`) with non-dismissible update enforcement across Web and Android.</li>
+                <li><b>Online Friend Match Upgrade:</b> Isolated match sessions (no stale moves or captured pieces leaking between matches), transactional Draw Offers with expiration, 20-second disconnect reconnection grace period, and strict FIDE move validation on every sync.</li>
+                <li><b>Match Setup &amp; Layout Polish:</b> Equal-height setup columns across Pass &amp; Play and Online Friend, visible Start Battle action, cleaner bottom spacing across all tabs, and instant Daily Tactics puzzle transitions.</li>
+                <li><b>Live Mandatory Update Monitor:</b> Instant real-time Firestore listener enforces version updates immediately whenever minimum version changes.</li>
             </ul>
             <button type="button" class="start-btn" id="whats-new-close-btn" style="width:100%;">AWESOME! ⚡</button>
         </div>
@@ -1475,8 +1475,8 @@
             <h2 class="glow-text" id="mandatory-update-title">UPDATE REQUIRED</h2>
             <p class="modal-sub" id="mandatory-update-desc" style="margin-bottom: 12px;">A newer version of Electro King Chess is required to continue playing.</p>
             <div class="mandatory-version-box">
-                <div><span>Installed:</span> <strong id="mandatory-cur-ver">v2.0.12</strong></div>
-                <div><span>Required:</span> <strong id="mandatory-min-ver">v2.0.12</strong></div>
+                <div><span>Installed:</span> <strong id="mandatory-cur-ver">v2.0.13</strong></div>
+                <div><span>Required:</span> <strong id="mandatory-min-ver">v2.0.13</strong></div>
             </div>
             <button type="button" class="start-btn" id="mandatory-update-action-btn" style="width: 100%; margin-top: 14px;">UPDATE NOW ⚡</button>
             <a href="https://play.google.com/store/apps/details?id=com.electroking.chess" target="_blank" rel="noopener noreferrer" id="mandatory-play-link" class="mandatory-secondary-link">Open on Google Play</a>
@@ -1491,9 +1491,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
-    <script src="firebase-service.js?v=60"></script>
+    <script src="firebase-service.js?v=61"></script>
 
-    <script src="game.js?v=60"></script>
+    <script src="game.js?v=61"></script>
     <script>
         // Service Worker registration for PWA (skip & clean up on localhost dev servers)
         if ('serviceWorker' in navigator) {

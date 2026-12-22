@@ -618,6 +618,14 @@ function getOnlineClientSessionId() {
     return 'ek_mem_' + (typeof FIREBASE_CONFIG !== 'undefined' ? 'session' : 'anon');
 }
 
+function generateRoomSessionId() {
+    return 'sess_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+}
+
+const ONLINE_ROOM_MAX_WAIT_AGE_MS = 2 * 60 * 60 * 1000;
+const ONLINE_RECONNECT_GRACE_MS = 20 * 1000;
+const ONLINE_DRAW_OFFER_TTL_MS = 90 * 1000;
+
 async function fbCreateOnlineRoom(hostMetaOrName, hostAvatarUrl = '') {
     if (!isFirebaseReady || !fbDb) throw new Error('Firebase is offline.');
     const meta = (hostMetaOrName && typeof hostMetaOrName === 'object')
@@ -628,7 +636,7 @@ async function fbCreateOnlineRoom(hostMetaOrName, hostAvatarUrl = '') {
     const hostEmailVerified = !!(fbAuth && fbAuth.currentUser && fbAuth.currentUser.emailVerified === true);
 
     let chosenCode = null;
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < 8; attempt++) {
         const candidate = String(Math.floor(100000 + Math.random() * 900000));
         const snap = await fbDb.collection('rooms').doc(candidate).get().catch(() => null);
         if (!snap || !snap.exists) {
@@ -638,8 +646,11 @@ async function fbCreateOnlineRoom(hostMetaOrName, hostAvatarUrl = '') {
     }
     if (!chosenCode) throw new Error('Could not allocate a unique room code. Please try again.');
 
+    const nowTs = Date.now();
+    const sessionId = generateRoomSessionId();
     await fbDb.collection('rooms').doc(chosenCode).set({
         code: chosenCode,
+        sessionId,
         hostUid,
         hostClientId,
         hostName: String(meta.name || 'Host').trim() || 'Host',
@@ -659,8 +670,24 @@ async function fbCreateOnlineRoom(hostMetaOrName, hostAvatarUrl = '') {
         moves: [],
         movesCount: 0,
         lastMove: null,
-        clientTs: Date.now()
+        drawOfferId: '',
+        drawOfferBy: null,
+        drawOfferStatus: 'none',
+        drawOfferPly: -1,
+        drawOfferTs: 0,
+        drawOfferExpiresAt: 0,
+        drawAcceptedBy: null,
+        drawDeclinedBy: null,
+        winnerSide: '',
+        disconnectedSide: null,
+        disconnectedAt: 0,
+        hostLastSeenTs: nowTs,
+        guestLastSeenTs: 0,
+        clientTs: nowTs
     });
+    if (typeof window !== 'undefined') {
+        window._lastCreatedRoomSession = { code: chosenCode, sessionId };
+    }
     return chosenCode;
 }
 
@@ -683,6 +710,13 @@ async function fbJoinOnlineRoom(code, guestMetaOrName, guestAvatarUrl = '') {
         if (['closed', 'abandoned', 'draw', 'finished'].includes(room.status)) {
             throw new Error('Room #' + clean + ' is closed or has already ended.');
         }
+        const nowTs = Date.now();
+        if (room.status === 'waiting' && room.clientTs && (nowTs - Number(room.clientTs)) > ONLINE_ROOM_MAX_WAIT_AGE_MS) {
+            try {
+                tx.update(ref, { status: 'closed', closedReason: 'expired', clientTs: nowTs });
+            } catch (e) {}
+            throw new Error('Room #' + clean + ' has expired. Create a new room.');
+        }
 
         // Prevent same-account or same-browser-session host from joining their own room as Black
         if ((guestUid && room.hostUid && guestUid === room.hostUid) ||
@@ -694,7 +728,16 @@ async function fbJoinOnlineRoom(code, guestMetaOrName, guestAvatarUrl = '') {
             const isReturningGuest = (guestUid && room.guestUid && room.guestUid === guestUid) ||
                 (!guestUid && room.guestClientId && guestClientId && room.guestClientId === guestClientId);
             if (isReturningGuest) {
-                return { ...room, _reconnected: true };
+                const reconnectPatch = {
+                    guestLastSeenTs: nowTs,
+                    clientTs: nowTs
+                };
+                if (room.disconnectedSide === 'black') {
+                    reconnectPatch.disconnectedSide = null;
+                    reconnectPatch.disconnectedAt = 0;
+                }
+                tx.update(ref, reconnectPatch);
+                return { ...room, ...reconnectPatch, _reconnected: true };
             }
             throw new Error('Room #' + clean + ' is already occupied.');
         }
@@ -708,7 +751,10 @@ async function fbJoinOnlineRoom(code, guestMetaOrName, guestAvatarUrl = '') {
             guestAvatarUrl: String(meta.avatarUrl || '').trim(),
             guestEmailVerified,
             status: 'active',
-            clientTs: Date.now()
+            disconnectedSide: null,
+            disconnectedAt: 0,
+            guestLastSeenTs: nowTs,
+            clientTs: nowTs
         };
         tx.update(ref, guestPatch);
         return { ...room, ...guestPatch, _reconnected: false };
@@ -736,33 +782,220 @@ async function fbGetOnlineRoom(code) {
     return (doc && doc.exists) ? doc.data() : null;
 }
 
-async function fbSendOnlineMove(code, moveObj, movesCount) {
-    if (!isFirebaseReady || !fbDb || !code) return;
+async function fbSendOnlineMove(code, moveObj, movesCount, sessionId = '') {
+    if (!isFirebaseReady || !fbDb || !code) return { ok: false, reason: 'offline' };
     const ref = fbDb.collection('rooms').doc(String(code));
-    if (typeof fbDb.runTransaction === 'function') {
-        await fbDb.runTransaction(async (tx) => {
+    const applyMove = async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return { ok: false, reason: 'missing_room' };
+        const d = snap.data() || {};
+        if (['closed', 'abandoned', 'draw', 'finished'].includes(d.status)) {
+            return { ok: false, reason: 'room_ended' };
+        }
+        if (sessionId && d.sessionId && d.sessionId !== sessionId) {
+            return { ok: false, reason: 'session_mismatch' };
+        }
+        const prevMoves = Array.isArray(d.moves) ? d.moves.slice() : [];
+        if (prevMoves.length >= movesCount) {
+            return { ok: true, alreadySynced: true };
+        }
+        if (prevMoves.length !== movesCount - 1) {
+            return { ok: false, reason: 'out_of_order', expectedPly: prevMoves.length + 1 };
+        }
+        prevMoves.push(moveObj);
+        const nowTs = Date.now();
+        const patch = {
+            lastMove: moveObj,
+            moves: prevMoves,
+            movesCount: Math.max(Number(d.movesCount) || 0, movesCount),
+            disconnectedSide: null,
+            disconnectedAt: 0,
+            clientTs: nowTs
+        };
+        // Playing a move expires any pending draw offer from previous ply
+        if (d.drawOfferBy || d.drawOfferStatus === 'pending') {
+            patch.drawOfferBy = null;
+            patch.drawOfferStatus = 'expired';
+            patch.drawOfferTs = nowTs;
+        }
+        tx.update(ref, patch);
+        return { ok: true, movesCount: prevMoves.length };
+    };
+    try {
+        if (typeof fbDb.runTransaction === 'function') {
+            return await fbDb.runTransaction(applyMove);
+        }
+        const snap = await ref.get();
+        return await applyMove({
+            get: async () => snap,
+            update: (r, data) => r.update(data)
+        });
+    } catch (e) {
+        return { ok: false, reason: e.message || 'move_tx_failed' };
+    }
+}
+
+async function fbSendDrawOfferTx(code, side, sessionId = '', currentPly = 0) {
+    if (!isFirebaseReady || !fbDb || !code || !side) return { ok: false, reason: 'offline' };
+    const ref = fbDb.collection('rooms').doc(String(code));
+    const nowTs = Date.now();
+    const runTx = async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return { ok: false, reason: 'missing_room' };
+        const d = snap.data() || {};
+        if (d.status !== 'active') return { ok: false, reason: 'not_active' };
+        if (sessionId && d.sessionId && d.sessionId !== sessionId) return { ok: false, reason: 'session_mismatch' };
+        const notExpired = !d.drawOfferExpiresAt || nowTs < Number(d.drawOfferExpiresAt);
+        if (d.drawOfferBy && d.drawOfferStatus === 'pending' && notExpired) {
+            return { ok: false, reason: 'offer_already_pending', drawOfferBy: d.drawOfferBy };
+        }
+        const offerId = 'draw_' + nowTs.toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+        tx.update(ref, {
+            drawOfferId: offerId,
+            drawOfferBy: side,
+            drawOfferStatus: 'pending',
+            drawOfferPly: Number(currentPly) || 0,
+            drawOfferTs: nowTs,
+            drawOfferExpiresAt: nowTs + ONLINE_DRAW_OFFER_TTL_MS,
+            drawDeclinedBy: null,
+            clientTs: nowTs
+        });
+        return { ok: true, offerId, drawOfferTs: nowTs };
+    };
+    try {
+        if (typeof fbDb.runTransaction === 'function') {
+            return await fbDb.runTransaction(runTx);
+        }
+        const snap = await ref.get();
+        return await runTx({ get: async () => snap, update: (r, data) => r.update(data) });
+    } catch (e) {
+        return { ok: false, reason: e.message || 'draw_offer_failed' };
+    }
+}
+
+async function fbRespondDrawOfferTx(code, side, accept, offerId = '', sessionId = '') {
+    if (!isFirebaseReady || !fbDb || !code || !side) return { ok: false, reason: 'offline' };
+    const ref = fbDb.collection('rooms').doc(String(code));
+    const nowTs = Date.now();
+    const runTx = async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return { ok: false, reason: 'missing_room' };
+        const d = snap.data() || {};
+        if (d.status === 'draw') return { ok: true, accepted: true, status: 'draw', alreadyEnded: true };
+        if (d.status !== 'active') return { ok: false, reason: 'not_active' };
+        if (sessionId && d.sessionId && d.sessionId !== sessionId) return { ok: false, reason: 'session_mismatch' };
+        if (d.drawOfferStatus !== 'pending' || !d.drawOfferBy || d.drawOfferBy === side) {
+            return { ok: false, reason: 'expired_or_stale' };
+        }
+        if (offerId && d.drawOfferId && d.drawOfferId !== offerId) {
+            return { ok: false, reason: 'expired_or_stale' };
+        }
+        if (d.drawOfferExpiresAt && nowTs > Number(d.drawOfferExpiresAt)) {
+            tx.update(ref, {
+                drawOfferBy: null,
+                drawOfferStatus: 'expired',
+                drawOfferTs: nowTs
+            });
+            return { ok: false, reason: 'expired_or_stale' };
+        }
+        if (accept) {
+            tx.update(ref, {
+                status: 'draw',
+                winnerSide: 'draw',
+                drawOfferBy: null,
+                drawOfferStatus: 'accepted',
+                drawAcceptedBy: side,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                clientTs: nowTs
+            });
+            return { ok: true, accepted: true, status: 'draw' };
+        }
+        tx.update(ref, {
+            drawOfferBy: null,
+            drawOfferStatus: 'declined',
+            drawDeclinedBy: side,
+            drawOfferTs: nowTs,
+            clientTs: nowTs
+        });
+        return { ok: true, accepted: false, status: 'active' };
+    };
+    try {
+        if (typeof fbDb.runTransaction === 'function') {
+            return await fbDb.runTransaction(runTx);
+        }
+        const snap = await ref.get();
+        return await runTx({ get: async () => snap, update: (r, data) => r.update(data) });
+    } catch (e) {
+        return { ok: false, reason: e.message || 'draw_respond_failed' };
+    }
+}
+
+async function fbMarkOnlineDisconnected(code, side, isDisconnected, sessionId = '') {
+    if (!isFirebaseReady || !fbDb || !code || !side) return;
+    const ref = fbDb.collection('rooms').doc(String(code));
+    const nowTs = Date.now();
+    try {
+        const runTx = async (tx) => {
             const snap = await tx.get(ref);
             if (!snap.exists) return;
             const d = snap.data() || {};
-            if (['closed', 'abandoned', 'draw', 'finished'].includes(d.status)) return;
-            const prevMoves = Array.isArray(d.moves) ? d.moves.slice() : [];
-            if (prevMoves.length < movesCount) {
-                prevMoves.push(moveObj);
+            if (d.status !== 'active') return;
+            if (sessionId && d.sessionId && d.sessionId !== sessionId) return;
+            const fieldTs = side === 'white' ? 'hostLastSeenTs' : 'guestLastSeenTs';
+            if (isDisconnected) {
+                if (!d.disconnectedSide) {
+                    tx.update(ref, {
+                        disconnectedSide: side,
+                        disconnectedAt: nowTs,
+                        clientTs: nowTs
+                    });
+                }
+            } else {
+                const patch = { [fieldTs]: nowTs, clientTs: nowTs };
+                if (d.disconnectedSide === side) {
+                    patch.disconnectedSide = null;
+                    patch.disconnectedAt = 0;
+                }
+                tx.update(ref, patch);
+            }
+        };
+        if (typeof fbDb.runTransaction === 'function') {
+            await fbDb.runTransaction(runTx);
+        }
+    } catch (e) {}
+}
+
+async function fbClaimOnlineDisconnectForfeitTx(code, claimantSide, sessionId = '') {
+    if (!isFirebaseReady || !fbDb || !code || !claimantSide) return { ok: false };
+    const ref = fbDb.collection('rooms').doc(String(code));
+    const nowTs = Date.now();
+    try {
+        const runTx = async (tx) => {
+            const snap = await tx.get(ref);
+            if (!snap.exists) return { ok: false };
+            const d = snap.data() || {};
+            if (d.status !== 'active') return { ok: false, status: d.status };
+            if (sessionId && d.sessionId && d.sessionId !== sessionId) return { ok: false };
+            if (!d.disconnectedSide || d.disconnectedSide === claimantSide || !d.disconnectedAt) {
+                return { ok: false };
+            }
+            if (nowTs - Number(d.disconnectedAt) < ONLINE_RECONNECT_GRACE_MS) {
+                return { ok: false, waitingGrace: true };
             }
             tx.update(ref, {
-                lastMove: moveObj,
-                moves: prevMoves,
-                movesCount: Math.max(Number(d.movesCount) || 0, movesCount),
-                clientTs: Date.now()
+                status: 'abandoned',
+                winnerSide: claimantSide,
+                abandonedBy: d.disconnectedSide,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                clientTs: nowTs
             });
-        }).catch(() => {});
-    } else {
-        await ref.update({
-            lastMove: moveObj,
-            movesCount: movesCount,
-            clientTs: Date.now()
-        }).catch(() => {});
-    }
+            return { ok: true, winnerSide: claimantSide };
+        };
+        if (typeof fbDb.runTransaction === 'function') {
+            return await fbDb.runTransaction(runTx);
+        }
+    } catch (e) {}
+    return { ok: false };
 }
 
 function fbListenOnlineRoom(code, onUpdate) {
@@ -803,6 +1036,7 @@ async function fbLeaveOnlineRoom(code, leaverSide, reason = 'left') {
                 tx.update(ref, {
                     status: 'finished',
                     winnerSide: leaverSide || '',
+                    drawOfferBy: null,
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
                     clientTs: Date.now()
                 });
@@ -811,6 +1045,7 @@ async function fbLeaveOnlineRoom(code, leaverSide, reason = 'left') {
                     status: 'abandoned',
                     winnerSide: leaverSide === 'white' ? 'black' : 'white',
                     abandonedBy: leaverSide || '',
+                    drawOfferBy: null,
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
                     clientTs: Date.now()
                 });
@@ -826,6 +1061,19 @@ async function fbLeaveOnlineRoom(code, leaverSide, reason = 'left') {
             });
         }
     } catch (e) {}
+}
+
+function fbListenAppConfigSettings(onConfigChange) {
+    if (!isFirebaseReady || !fbDb || typeof onConfigChange !== 'function') return null;
+    try {
+        return fbDb.collection('appConfig').doc('settings').onSnapshot(doc => {
+            if (doc && doc.exists) {
+                onConfigChange(doc.data() || {});
+            }
+        }, () => {});
+    } catch (e) {
+        return null;
+    }
 }
 
 async function fbFetchAppConfigSettings() {
