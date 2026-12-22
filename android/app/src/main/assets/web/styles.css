@@ -4351,8 +4351,9 @@ body,
 }
 
 .online-copy-input {
-    flex: 1;
-    min-width: 0;
+    flex: 1 1 120px;
+    width: auto;
+    min-width: 96px;
     background: #0b0e18;
     border: 1px solid rgba(255, 255, 255, 0.2);
     color: #fff;
@@ -4364,14 +4365,15 @@ body,
     letter-spacing: 2px;
 }
 
-.online-copy-btn {
+#online-room-copy-bar .online-copy-btn {
     width: auto !important;
     min-width: 78px;
+    max-width: 120px;
+    flex: 0 0 auto !important;
     padding: 6px 12px;
     font-size: 0.78rem;
     letter-spacing: 0.3px;
     white-space: nowrap;
-    flex-shrink: 0;
 }
 
 .mandatory-update-card {
