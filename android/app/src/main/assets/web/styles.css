@@ -320,6 +320,8 @@ body {
    ========================================================= */
 .player-bar-widget {
     width: min(94vw, 440px, calc(100dvh - 270px));
+    max-width: 100%;
+    box-sizing: border-box;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -409,6 +411,8 @@ body {
     justify-content: center;
     gap: 6px;
     width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
     flex: 0 1 auto;
     max-height: calc(100dvh - 310px);
 }
@@ -912,11 +916,40 @@ body {
     justify-content: center;
     gap: 4px;
     width: min(96vw, 440px, calc(100dvh - 270px));
+    max-width: 100%;
     margin: 0 auto;
     flex-shrink: 0;
     padding: 2px 4px 6px 4px;
     box-sizing: border-box;
     z-index: 10;
+}
+
+@media (max-width: 520px) {
+    .board {
+        width: min(86vw, 400px, calc(100dvh - 320px));
+        height: min(86vw, 400px, calc(100dvh - 320px));
+    }
+    .in-game-controls-widget {
+        width: 100%;
+        max-width: 100%;
+        gap: 3px;
+        padding: 2px 2px 4px 2px;
+    }
+    .in-game-controls-widget .clean-action-btn {
+        padding: 5px 1px;
+        min-width: 0;
+    }
+    .in-game-controls-widget .action-icon {
+        font-size: 0.88rem;
+    }
+    .in-game-controls-widget .action-txt {
+        font-size: 0.54rem;
+        letter-spacing: -0.2px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+    }
 }
 
 .clean-action-btn {

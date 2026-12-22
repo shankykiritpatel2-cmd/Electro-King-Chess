@@ -794,7 +794,7 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         key: 'easy',
         name: 'Easy',
         botName: 'Sparky',
-        ratingLabel: 'Beginner AI',
+        ratingLabel: 'Beginner',
         icon: '♟️',
         skill: 2,
         maxError: 550,
@@ -806,7 +806,7 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         key: 'medium',
         name: 'Medium',
         botName: 'Knight',
-        ratingLabel: 'Intermediate AI',
+        ratingLabel: 'Intermediate',
         icon: '♞',
         skill: 8,
         maxError: 100,
@@ -818,7 +818,7 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         key: 'hard',
         name: 'Hard',
         botName: 'Titan',
-        ratingLabel: '1700 Elo',
+        ratingLabel: 'Advanced (1700 Elo)',
         icon: '♜',
         skill: 12,
         maxError: 20,
@@ -830,7 +830,7 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         key: 'difficult',
         name: 'Difficult',
         botName: 'Grandmaster',
-        ratingLabel: 'Master AI',
+        ratingLabel: 'Expert',
         icon: '♛',
         skill: 20,
         maxError: 0,
@@ -1662,10 +1662,10 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
     
     const nextLegals = getAllLegalMoves(turn, board);
     if (nextLegals.length === 0) {
-        isGameOver = true;
-        isMatchActive = false;
-        stopClock();
         if (isKingInCheck(turn, board)) {
+            isGameOver = true;
+            isMatchActive = false;
+            stopClock();
             const winner = turn === 'white' ? 'black' : 'white';
             const winnerName = playerNames[winner];
             
@@ -2448,7 +2448,6 @@ function resumeClockTicker() {
     
     clockInterval = setInterval(() => {
         if (isGameOver || isGamePaused) return;
-        playerProfile.playTimeSeconds = (playerProfile.playTimeSeconds || 0) + 1;
         clockTimes[turn]--;
         updateClockDisplay();
         
@@ -4644,6 +4643,7 @@ function setupEventListeners() {
                 clearTimeout(aiMoveTimeout);
                 aiMoveTimeout = null;
             }
+            resetStockfishGame();
             
             const revertOneSnapshot = () => {
                 const curKey = getPositionRepetitionKey(board, turn, getEnPassantTargetFromMove(lastMove));
@@ -4845,7 +4845,8 @@ function setupEventListeners() {
             if (isGameOver || isGamePaused) return;
             const sub = document.getElementById('resign-modal-sub');
             if (sub) {
-                const oppName = turn === 'white' ? playerNames.black : playerNames.white;
+                const resignerColor = gameMode === 'online' ? onlineMySide : (gameMode === 'ai' ? playerSide : turn);
+                const oppName = resignerColor === 'white' ? playerNames.black : playerNames.white;
                 sub.textContent = `Are you sure you wish to resign? Victory will be conceded to ${oppName}.`;
             }
             if (resignModal) resignModal.classList.remove('hidden');
@@ -4861,15 +4862,20 @@ function setupEventListeners() {
             if (resignModal) resignModal.classList.add('hidden');
             if (isGameOver || isGamePaused) return;
             isGameOver = true;
+            isMatchActive = false;
+            pendingAiDrawOffer = false;
+            clearActiveHint(false);
             stopClock();
+            resetStockfishGame();
             if (gameMode === 'online' && onlineRoomCode && typeof fbLeaveOnlineRoom === 'function') {
                 fbLeaveOnlineRoom(onlineRoomCode, onlineMySide);
             }
-            const winnerColor = turn === 'white' ? 'black' : 'white';
+            const resignerColor = gameMode === 'online' ? onlineMySide : (gameMode === 'ai' ? playerSide : turn);
+            const winnerColor = resignerColor === 'white' ? 'black' : 'white';
             const winnerName = playerNames[winnerColor];
             const oppName = getOpponentNameForHistory();
             const isHumanWin = gameMode === 'online' ? (winnerColor === onlineMySide) : (winnerColor === playerSide);
-            showGameOverModal(`${playerNames[turn]} resigned! ${winnerName} claims victory!`, winnerName);
+            showGameOverModal(`${playerNames[resignerColor]} resigned! ${winnerName} claims victory!`, winnerName);
             onMatchConcluded(isHumanWin ? 'win' : 'loss', oppName, history.length);
         });
     }
@@ -5016,7 +5022,7 @@ function setupEventListeners() {
             onlineUnsubscribe = null;
         }
         if (gameMode === 'online' && onlineRoomCode) {
-            if (typeof fbLeaveOnlineRoom === 'function') {
+            if (!isGameOver && typeof fbLeaveOnlineRoom === 'function') {
                 fbLeaveOnlineRoom(onlineRoomCode, onlineMySide);
             }
             onlineRoomCode = null;
@@ -7612,7 +7618,7 @@ window.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('keydown', unlockAudioAndStartBgm, { once: true, passive: true });
 
     // Book-Style Intro (First Launch) & What's New (Once Per Update)
-    const APP_RELEASE_VERSION = '2.0.10';
+    const APP_RELEASE_VERSION = '2.0.11';
 
     // Real-time Firebase Auth session sync (Web & Android): restores cloud profile & guarantees global leaderboard registration
     if (typeof fbAttachAuthListener === 'function') {
@@ -7802,10 +7808,18 @@ window.addEventListener('DOMContentLoaded', () => {
         isGamePaused = false;
         isGameOver = false;
         isMatchActive = true;
+        stopClock();
+        if (matchClockLimit > 0) {
+            clockTimes = { white: matchClockLimit, black: matchClockLimit };
+        }
         switchTab('arena');
         syncHintButtonVisibility();
         updateHUD();
+        updateClockDisplay();
         draw2PlayerBoard();
+        if (mySide === 'black' && matchClockLimit > 0) {
+            startClock();
+        }
 
         const myTag = document.getElementById('player-name-tag');
         const mySub = document.getElementById('player-sub-tag');
@@ -7821,7 +7835,7 @@ window.addEventListener('DOMContentLoaded', () => {
             if (oppAvatar) {
                 oppAvatar.innerHTML = avatarUrl
                     ? `<img src="${avatarUrl}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`
-                    : '👑';
+                    : '♞';
             }
         };
         updateOppUI(oppName, oppAvatarUrl);
@@ -7844,8 +7858,29 @@ window.addEventListener('DOMContentLoaded', () => {
         }
 
         if (typeof fbListenOnlineRoom === 'function') {
+            let lastNetWarnTs = 0;
             onlineUnsubscribe = fbListenOnlineRoom(code, (data) => {
                 if (!data || gameMode !== 'online' || onlineRoomCode !== code) return;
+                if (data._listenerError) {
+                    const nowTs = Date.now();
+                    if (nowTs - lastNetWarnTs > 6000) {
+                        lastNetWarnTs = nowTs;
+                        showToast('⚠️ Connection interrupted — reconnecting to room...', 'warning', 3500);
+                    }
+                    return;
+                }
+                if (data._roomDeleted) {
+                    if (!isGameOver) {
+                        stopClock();
+                        isGameOver = true;
+                        isMatchActive = false;
+                        showToast('Opponent closed the online room.', 'info', 4000);
+                    }
+                    return;
+                }
+                if (data.status === 'active' && matchClockLimit > 0 && !clockInterval && !isGameOver && !isGamePaused) {
+                    startClock();
+                }
                 const liveOppName = onlineMySide === 'white' ? data.guestName : data.hostName;
                 const liveOppAvatar = onlineMySide === 'white' ? data.guestAvatarUrl : data.hostAvatarUrl;
                 if (liveOppName) {

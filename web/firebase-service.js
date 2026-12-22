@@ -454,7 +454,7 @@ async function fbSignInWithGoogle(guestSnapshot = null) {
  * Check for pending Google Sign-In redirect result on page load
  */
 async function fbCheckGoogleRedirectResult(guestSnapshot = null) {
-    if (!isFirebaseReady || !fbAuth) return null;
+    if (!isFirebaseReady || !fbAuth || typeof fbAuth.getRedirectResult !== 'function') return null;
     try {
         const result = await fbAuth.getRedirectResult();
         if (result && result.user) {
@@ -607,10 +607,13 @@ async function fbSaveProfile(profile) {
 async function fbCreateOnlineRoom(hostName, hostAvatarUrl = '') {
     if (!isFirebaseReady || !fbDb) throw new Error('Firebase is offline.');
     const code = String(Math.floor(100000 + Math.random() * 900000));
+    const hostUid = (fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid) ? fbAuth.currentUser.uid : '';
     await fbDb.collection('rooms').doc(code).set({
         code,
+        hostUid,
         hostName: hostName || 'Host',
         hostAvatarUrl: hostAvatarUrl || '',
+        guestUid: '',
         guestName: '',
         guestAvatarUrl: '',
         status: 'waiting',
@@ -627,13 +630,22 @@ async function fbJoinOnlineRoom(code, guestName, guestAvatarUrl = '') {
     const ref = fbDb.collection('rooms').doc(clean);
     const doc = await ref.get();
     if (!doc.exists) throw new Error('Room #' + clean + ' not found.');
+    const room = doc.data() || {};
+    if (room.status === 'abandoned' || room.status === 'draw' || room.status === 'finished') {
+        throw new Error('Room #' + clean + ' match has already ended.');
+    }
+    const guestUid = (fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid) ? fbAuth.currentUser.uid : '';
+    if (room.status === 'active' && room.guestName && (!guestUid || (room.guestUid && room.guestUid !== guestUid))) {
+        throw new Error('Room #' + clean + ' is already occupied.');
+    }
     await ref.update({
+        guestUid,
         guestName: guestName || 'Friend',
         guestAvatarUrl: guestAvatarUrl || '',
         status: 'active',
         clientTs: Date.now()
     });
-    return doc.data();
+    return room;
 }
 
 async function fbSendOnlineMove(code, moveObj, movesCount) {
@@ -648,7 +660,17 @@ async function fbSendOnlineMove(code, moveObj, movesCount) {
 function fbListenOnlineRoom(code, onUpdate) {
     if (!isFirebaseReady || !fbDb || !code) return null;
     return fbDb.collection('rooms').doc(String(code)).onSnapshot(doc => {
-        if (doc.exists && typeof onUpdate === 'function') onUpdate(doc.data());
+        if (typeof onUpdate !== 'function') return;
+        if (doc.exists) {
+            onUpdate(doc.data());
+        } else {
+            onUpdate({ _roomDeleted: true });
+        }
+    }, err => {
+        console.warn('Online room listener error:', err);
+        if (typeof onUpdate === 'function') {
+            onUpdate({ _listenerError: (err && err.message) ? err.message : 'Connection interrupted' });
+        }
     });
 }
 
