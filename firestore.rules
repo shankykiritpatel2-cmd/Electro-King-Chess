@@ -27,17 +27,43 @@ service cloud.firestore {
       allow create: if isOwner(userId)
         && hasNoForgedPrivilegeFields()
         && (!('uid' in request.resource.data) || request.resource.data.uid == userId)
+        && (!('emailVerified' in request.resource.data) || request.resource.data.emailVerified == false || request.auth.token.email_verified == true)
         && (!('points' in request.resource.data) || (request.resource.data.points is number && request.resource.data.points >= 0 && request.resource.data.points <= 250))
-        && (!('wins' in request.resource.data) || (request.resource.data.wins is number && request.resource.data.wins >= 0 && request.resource.data.wins <= 10))
+        && (!('wins' in request.resource.data) || (request.resource.data.wins is number && request.resource.data.wins >= 0 && request.resource.data.wins <= 5))
+        && (!('losses' in request.resource.data) || (request.resource.data.losses is number && request.resource.data.losses >= 0 && request.resource.data.losses <= 5))
+        && (!('draws' in request.resource.data) || (request.resource.data.draws is number && request.resource.data.draws >= 0 && request.resource.data.draws <= 5))
+        && (!('matches' in request.resource.data) || (request.resource.data.matches is number && request.resource.data.matches >= 0 && request.resource.data.matches <= 10))
+        && (!('rating' in request.resource.data) || (request.resource.data.rating is number && request.resource.data.rating >= 400 && request.resource.data.rating <= 1400))
         && (!('puzzles' in request.resource.data) || (request.resource.data.puzzles is number && request.resource.data.puzzles >= 0 && request.resource.data.puzzles <= 6));
       allow update: if isOwner(userId)
         && hasNoForgedPrivilegeFields()
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid', 'joinedTimestamp']))
+        && (!('emailVerified' in request.resource.data) || request.resource.data.emailVerified == false || request.auth.token.email_verified == true)
         && (!('points' in request.resource.data) || (
              request.resource.data.points is number
              && request.resource.data.points >= 0
              && request.resource.data.points <= 1000000
              && (!('points' in resource.data) || request.resource.data.points <= resource.data.points + 100)
+           ))
+        && (!('wins' in request.resource.data) || (
+             request.resource.data.wins is number && request.resource.data.wins >= 0
+             && (!('wins' in resource.data) || request.resource.data.wins <= resource.data.wins + 1)
+           ))
+        && (!('losses' in request.resource.data) || (
+             request.resource.data.losses is number && request.resource.data.losses >= 0
+             && (!('losses' in resource.data) || request.resource.data.losses <= resource.data.losses + 1)
+           ))
+        && (!('draws' in request.resource.data) || (
+             request.resource.data.draws is number && request.resource.data.draws >= 0
+             && (!('draws' in resource.data) || request.resource.data.draws <= resource.data.draws + 1)
+           ))
+        && (!('matches' in request.resource.data) || (
+             request.resource.data.matches is number && request.resource.data.matches >= 0
+             && (!('matches' in resource.data) || request.resource.data.matches <= resource.data.matches + 1 || request.resource.data.matches == (request.resource.data.wins + request.resource.data.losses + request.resource.data.draws))
+           ))
+        && (!('rating' in request.resource.data) || (
+             request.resource.data.rating is number && request.resource.data.rating >= 400 && request.resource.data.rating <= 3200
+             && (!('rating' in resource.data) || request.resource.data.rating == 1200 || (request.resource.data.rating >= resource.data.rating - 40 && request.resource.data.rating <= resource.data.rating + 40))
            ))
         && (!('puzzles' in request.resource.data) || (
              request.resource.data.puzzles is number
@@ -127,6 +153,7 @@ service cloud.firestore {
         && request.resource.data.showName.size() >= 1
         && request.resource.data.showName.size() <= 60
         && request.resource.data.showName != 'Guest Player'
+        && (!('emailVerified' in request.resource.data) || request.resource.data.emailVerified == false || request.auth.token.email_verified == true)
         && request.resource.data.points is number
         && request.resource.data.points >= 0
         && request.resource.data.points <= 1000000
@@ -143,6 +170,7 @@ service cloud.firestore {
         && request.resource.data.showName.size() >= 1
         && request.resource.data.showName.size() <= 60
         && request.resource.data.showName != 'Guest Player'
+        && (!('emailVerified' in request.resource.data) || request.resource.data.emailVerified == false || request.auth.token.email_verified == true)
         && request.resource.data.points is number
         && request.resource.data.points >= 0
         && request.resource.data.points <= 1000000

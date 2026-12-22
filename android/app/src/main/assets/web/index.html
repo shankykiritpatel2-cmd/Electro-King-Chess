@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Electro King 👑⚡</title>
-    <!-- Cyber Typography -->
+    <!-- Soft Rounded Typography -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=56">
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=57">
     <!-- PWA Manifest link -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
@@ -290,11 +290,11 @@
                                     <span class="diff-btn-sub">Intermediate</span>
                                 </button>
                                 <button type="button" class="diff-btn-card" id="diff-btn-hard" data-diff="3">
-                                    <span class="diff-btn-title">⚔️ Hard</span>
-                                    <span class="diff-btn-sub">~1700 Elo</span>
+                                    <span class="diff-btn-title">♜ Hard</span>
+                                    <span class="diff-btn-sub">1700 Elo</span>
                                 </button>
                                 <button type="button" class="diff-btn-card" id="diff-btn-difficult" data-diff="4">
-                                    <span class="diff-btn-title">👑 Difficult</span>
+                                    <span class="diff-btn-title">♛ Difficult</span>
                                     <span class="diff-btn-sub">Master AI</span>
                                 </button>
                             </div>
@@ -573,13 +573,10 @@
 
                     <!-- HEAD-TO-HEAD BOT OPPONENTS RECORD -->
                     <div class="settings-card">
-                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <h4 class="settings-heading">🤖 Computer Opponent Records</h4>
-                            <span style="font-size:0.68rem; color:var(--text-muted);" id="bot-total-defeated">0 / 4 Defeated</span>
-                        </div>
+                        <h4 class="settings-heading">🤖 Computer Opponent Records</h4>
                         <div class="bot-records-list" id="bot-records-list">
                             <div class="bot-record-row">
-                                <span class="bot-rec-icon">⚡</span>
+                                <span class="bot-rec-icon">♟️</span>
                                 <div class="bot-rec-name-group">
                                     <span class="bot-rec-name">Sparky</span>
                                     <span class="bot-rec-sub">Easy • Beginner AI</span>
@@ -587,7 +584,7 @@
                                 <span class="bot-rec-score" id="rec-bot-1">0W - 0L - 0D</span>
                             </div>
                             <div class="bot-record-row">
-                                <span class="bot-rec-icon">🛡️</span>
+                                <span class="bot-rec-icon">♞</span>
                                 <div class="bot-rec-name-group">
                                     <span class="bot-rec-name">Knight</span>
                                     <span class="bot-rec-sub">Medium • Intermediate AI</span>
@@ -595,15 +592,15 @@
                                 <span class="bot-rec-score" id="rec-bot-2">0W - 0L - 0D</span>
                             </div>
                             <div class="bot-record-row">
-                                <span class="bot-rec-icon">⚔️</span>
+                                <span class="bot-rec-icon">♜</span>
                                 <div class="bot-rec-name-group">
                                     <span class="bot-rec-name">Titan</span>
-                                    <span class="bot-rec-sub">Hard • ~1700 Elo</span>
+                                    <span class="bot-rec-sub">Hard • 1700 Elo</span>
                                 </div>
                                 <span class="bot-rec-score" id="rec-bot-3">0W - 0L - 0D</span>
                             </div>
                             <div class="bot-record-row">
-                                <span class="bot-rec-icon">👑</span>
+                                <span class="bot-rec-icon">♛</span>
                                 <div class="bot-rec-name-group">
                                     <span class="bot-rec-name">Grandmaster</span>
                                     <span class="bot-rec-sub">Difficult • Master AI</span>
@@ -1477,13 +1474,13 @@
     <!-- WHAT'S NEW AFTER UPDATE MODAL (SHOWN ONCE PER VERSION) -->
     <div class="modal-overlay hidden" id="whats-new-modal" style="z-index: 9997;">
         <div class="modal-card" style="max-width:420px;">
-            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.9 ⚡</h2>
+            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.10 ⚡</h2>
             <p class="modal-sub" style="text-align:center;">Latest improvements &amp; fixes</p>
             <ul style="font-size:0.84rem; color:#e2e8f0; line-height:1.6; padding-left:18px; margin:10px 0 16px;">
-                <li><b>Daily 6 Puzzles &amp; Fair Rewards:</b> 5 free daily puzzles + 1 rewarded ad bonus puzzle (max 6/day) with cycling replay, server-validated one-time rewards, and persistent progress.</li>
-                <li><b>Accurate Career Win Rate &amp; Bot Records:</b> Fixed win rate math (<code>Wins / (Wins + Losses + Draws) × 100</code>, capped at 100%) and updated Computer Opponent names, emojis, and defeated counts.</li>
-                <li><b>Smooth Pill Difficulty Redesign:</b> Soft vibrant gradients and rounded pill buttons for Easy, Medium, Hard, and Difficult on the Play setup screen.</li>
-                <li><b>Snappy Stockfish AI Responses:</b> Strict sub-2s move timing across all four AI difficulty levels.</li>
+                <li><b>Daily 6 Puzzles &amp; Verified Rewards:</b> 5 free daily puzzles + 1 rewarded-ad bonus puzzle (max 6/day), persistent puzzle IDs, and zero-point cycling replay.</li>
+                <li><b>Accurate Win Rate &amp; Opponent Stats:</b> Win Rate uses exact <code>Wins / (Wins + Losses + Draws) × 100</code> with clean 1-decimal rounding and matched Computer Opponent records (Titan ♜ at 1700 Elo).</li>
+                <li><b>Smooth Pill Difficulty Cards &amp; Rounded Type:</b> Soft vibrant gradients and pill buttons paired with smooth rounded Nunito typography.</li>
+                <li><b>Real Firebase Verification &amp; Hardened Rules:</b> Verified badges reflect live Firebase Authentication verification status with stronger server-side rules.</li>
             </ul>
             <button type="button" class="start-btn" id="whats-new-close-btn" style="width:100%;">AWESOME! ⚡</button>
         </div>
@@ -1497,9 +1494,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
-    <script src="firebase-service.js?v=56"></script>
+    <script src="firebase-service.js?v=57"></script>
 
-    <script src="game.js?v=56"></script>
+    <script src="game.js?v=57"></script>
     <script>
         // Service Worker registration for PWA (skip & clean up on localhost dev servers)
         if ('serviceWorker' in navigator) {

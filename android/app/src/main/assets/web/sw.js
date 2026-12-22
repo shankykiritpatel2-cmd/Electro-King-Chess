@@ -1,4 +1,4 @@
-const CACHE_NAME = 'electro-king-v216';
+const CACHE_NAME = 'electro-king-v217';
 const ASSETS = [
   './',
   './index.html',

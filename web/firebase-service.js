@@ -36,23 +36,30 @@ const TRUSTED_IDENTITY_BADGES = Object.freeze({
         symbol: '✓',
         title: 'Official Owner — Noct Website Studios',
         ariaLabel: 'Official Owner Account'
-    }),
-    'UAhjXSsqfqYOVzs9YnzARQSex3y1': Object.freeze({
-        tier: 'verified',
-        shortLabel: 'VERIFIED',
-        symbol: '✓',
-        title: 'Verified Electro King Account',
-        ariaLabel: 'Verified Electro King Account'
     })
 });
 
-function getTrustedBadgeForUid(uid) {
+function getVerifiedBadgeInfo() {
+    return Object.freeze({
+        tier: 'verified',
+        shortLabel: 'VERIFIED',
+        symbol: '✓',
+        title: 'Email Verified Account',
+        ariaLabel: 'Email Verified Account'
+    });
+}
+
+function getTrustedBadgeForUid(uid, emailVerifiedFlag = false) {
     if (typeof uid !== 'string' || !uid) return null;
     const cleanUid = uid.trim();
-    if (!Object.prototype.hasOwnProperty.call(TRUSTED_IDENTITY_BADGES, cleanUid)) {
-        return null;
+    if (Object.prototype.hasOwnProperty.call(TRUSTED_IDENTITY_BADGES, cleanUid)) {
+        return TRUSTED_IDENTITY_BADGES[cleanUid];
     }
-    return TRUSTED_IDENTITY_BADGES[cleanUid];
+    const isAuthCurrent = (typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid === cleanUid);
+    if (isAuthCurrent) {
+        return fbAuth.currentUser.emailVerified === true ? getVerifiedBadgeInfo() : null;
+    }
+    return emailVerifiedFlag === true ? getVerifiedBadgeInfo() : null;
 }
 
 if (typeof window !== 'undefined') {
@@ -343,7 +350,9 @@ async function fbRefreshEmailVerification() {
     await fbAuth.currentUser.reload();
     const verified = !!fbAuth.currentUser.emailVerified;
     if (verified && fbDb) {
-        await fbDb.collection('users').doc(fbAuth.currentUser.uid).update({ emailVerified: true }).catch(() => {});
+        const uid = fbAuth.currentUser.uid;
+        await fbDb.collection('users').doc(uid).update({ emailVerified: true }).catch(() => {});
+        await fbDb.collection('leaderboard').doc(uid).update({ emailVerified: true }).catch(() => {});
     }
     return verified;
 }
@@ -517,6 +526,7 @@ async function fbSyncLeaderboardEntry(uid, profile) {
     }
     const safeName = (rawName && rawName !== 'Guest Player') ? rawName : rawUserId;
     if (!safeName) return false;
+    const verifiedFlag = !!(fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid === uid && fbAuth.currentUser.emailVerified === true);
     try {
         await fbDb.collection('leaderboard').doc(uid).set({
             uid: uid,
@@ -524,6 +534,7 @@ async function fbSyncLeaderboardEntry(uid, profile) {
             showName: safeName,
             avatar: profile.avatar || '👑',
             avatarUrl: profile.avatarUrl || '',
+            emailVerified: verifiedFlag,
             points: Number(profile.points) || 0,
             wins: Number(profile.wins) || 0,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -549,12 +560,14 @@ async function fbSaveProfile(profile) {
         const w = Number(profile.wins) || 0;
         const playSec = Number(profile.playTimeSeconds) || 0;
         const safeName = (rawName && rawName !== 'Guest Player') ? rawName : (profile.userId || 'Player');
+        const verifiedFlag = !!(fbAuth.currentUser && fbAuth.currentUser.emailVerified === true);
         const userPayload = {
             uid: uid,
             userId: profile.userId || '',
             showName: safeName,
             avatar: profile.avatar || '👑',
             avatarUrl: profile.avatarUrl || '',
+            emailVerified: verifiedFlag,
             points: pts,
             matches: Number(profile.matches) || 0,
             wins: w,
@@ -579,6 +592,7 @@ async function fbSaveProfile(profile) {
             showName: safeName,
             avatar: profile.avatar || '👑',
             avatarUrl: profile.avatarUrl || '',
+            emailVerified: verifiedFlag,
             points: pts,
             wins: w,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -681,6 +695,7 @@ async function fbLoadLeaderboard(sortBy = 'points', maxResults = 50) {
                 name: cleanName,
                 avatar: d.avatar || '👑',
                 avatarUrl: d.avatarUrl || '',
+                emailVerified: d.emailVerified === true,
                 points: Number(d.points) || 0,
                 wins: Number(d.wins) || 0
             });

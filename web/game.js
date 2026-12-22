@@ -446,10 +446,10 @@ let playerProfile = {
 };
 
 const BOT_INFO = {
-    1: { name: 'Easy (Sparky)', title: 'Easy', elo: 600, icon: '⚡' },
-    2: { name: 'Medium (Knight)', title: 'Medium', elo: 1200, icon: '🛡️' },
-    3: { name: 'Hard (Titan)', title: 'Hard', elo: 1700, icon: '⚔️' },
-    4: { name: 'Difficult (Grandmaster)', title: 'Difficult', elo: 2300, icon: '👑' }
+    1: { name: 'Easy (Sparky)', title: 'Easy', elo: 600, icon: '♟️' },
+    2: { name: 'Medium (Knight)', title: 'Medium', elo: 1200, icon: '♞' },
+    3: { name: 'Hard (Titan)', title: 'Hard', elo: 1700, icon: '♜' },
+    4: { name: 'Difficult (Grandmaster)', title: 'Difficult', elo: 2300, icon: '♛' }
 };
 
 function computeMatchWinRate(profile) {
@@ -459,7 +459,13 @@ function computeMatchWinRate(profile) {
     const draws = Math.max(0, Number(p.draws) || 0);
     const totalCompleted = wins + losses + draws;
     if (totalCompleted <= 0) return 0;
-    return Math.min(100, Math.max(0, Math.round((wins / totalCompleted) * 100)));
+    const rawPct = Math.min(100, Math.max(0, (wins / totalCompleted) * 100));
+    return Math.round(rawPct * 10) / 10;
+}
+
+function formatWinRatePercent(profile) {
+    const pct = computeMatchWinRate(profile);
+    return Number.isInteger(pct) ? `${pct}%` : `${pct.toFixed(1)}%`;
 }
 
 function normalizeBotRecords(raw) {
@@ -597,7 +603,7 @@ const electroSettings = {
     confirmAbandon: (localStorage.getItem('electro_chess_confirmAbandon')) !== 'false'
 };
 
-// Immutable UID-based identity badges (fallback mirrors frozen firebase-service.js allowlist)
+// Immutable UID-based Owner badge + dynamic Firebase Auth verified status fallback
 const LOCAL_TRUSTED_BADGES = Object.freeze({
     'neWJG4bt6BfNKb6mvuseml222yJ2': Object.freeze({
         tier: 'owner',
@@ -605,23 +611,27 @@ const LOCAL_TRUSTED_BADGES = Object.freeze({
         symbol: '✓',
         title: 'Official Owner — Noct Website Studios',
         ariaLabel: 'Official Owner Account'
-    }),
-    'UAhjXSsqfqYOVzs9YnzARQSex3y1': Object.freeze({
-        tier: 'verified',
-        shortLabel: 'VERIFIED',
-        symbol: '✓',
-        title: 'Verified Electro King Account',
-        ariaLabel: 'Verified Electro King Account'
     })
 });
 
-function resolveTrustedBadge(uid) {
+function resolveTrustedBadge(uid, emailVerifiedFlag = false) {
     if (typeof window !== 'undefined' && typeof window.getTrustedBadgeForUid === 'function') {
-        return window.getTrustedBadgeForUid(uid);
+        return window.getTrustedBadgeForUid(uid, emailVerifiedFlag);
     }
     if (typeof uid !== 'string' || !uid) return null;
     const clean = uid.trim();
-    return Object.prototype.hasOwnProperty.call(LOCAL_TRUSTED_BADGES, clean) ? LOCAL_TRUSTED_BADGES[clean] : null;
+    if (Object.prototype.hasOwnProperty.call(LOCAL_TRUSTED_BADGES, clean)) {
+        return LOCAL_TRUSTED_BADGES[clean];
+    }
+    const isAuthCurrent = (typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid === clean);
+    if (isAuthCurrent) {
+        return fbAuth.currentUser.emailVerified === true
+            ? { tier: 'verified', shortLabel: 'VERIFIED', symbol: '✓', title: 'Email Verified Account', ariaLabel: 'Email Verified Account' }
+            : null;
+    }
+    return emailVerifiedFlag === true
+        ? { tier: 'verified', shortLabel: 'VERIFIED', symbol: '✓', title: 'Email Verified Account', ariaLabel: 'Email Verified Account' }
+        : null;
 }
 
 function getAuthoritativeUserUid() {
@@ -631,8 +641,12 @@ function getAuthoritativeUserUid() {
     return '';
 }
 
-function createIdentityBadgeElement(uid) {
-    const info = resolveTrustedBadge(uid);
+function isAuthoritativeEmailVerified() {
+    return (typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser && fbAuth.currentUser.emailVerified === true);
+}
+
+function createIdentityBadgeElement(uid, emailVerifiedFlag = false) {
+    const info = resolveTrustedBadge(uid, emailVerifiedFlag);
     if (!info) return null;
     const badge = document.createElement('span');
     badge.className = `identity-badge identity-badge--${info.tier}`;
@@ -674,7 +688,7 @@ function createIdentityBadgeElement(uid) {
     return badge;
 }
 
-function setElementNameWithBadge(el, displayName, uid, suffixText = '') {
+function setElementNameWithBadge(el, displayName, uid, suffixText = '', emailVerifiedFlag = false) {
     if (!el) return;
     el.textContent = '';
     const wrap = document.createElement('span');
@@ -685,7 +699,7 @@ function setElementNameWithBadge(el, displayName, uid, suffixText = '') {
     nameSpan.textContent = String(displayName || 'Player');
     wrap.appendChild(nameSpan);
 
-    const badge = createIdentityBadgeElement(uid);
+    const badge = createIdentityBadgeElement(uid, emailVerifiedFlag);
     if (badge) wrap.appendChild(badge);
 
     if (suffixText) {
@@ -781,7 +795,7 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         name: 'Easy',
         botName: 'Sparky',
         ratingLabel: 'Beginner AI',
-        icon: '⚡',
+        icon: '♟️',
         skill: 2,
         maxError: 550,
         probability: 250,
@@ -793,7 +807,7 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         name: 'Medium',
         botName: 'Knight',
         ratingLabel: 'Intermediate AI',
-        icon: '🛡️',
+        icon: '♞',
         skill: 8,
         maxError: 100,
         probability: 60,
@@ -804,8 +818,8 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         key: 'hard',
         name: 'Hard',
         botName: 'Titan',
-        ratingLabel: '~1700 Elo • Solid',
-        icon: '⚔️',
+        ratingLabel: '1700 Elo',
+        icon: '♜',
         skill: 12,
         maxError: 20,
         probability: 15,
@@ -817,7 +831,7 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         name: 'Difficult',
         botName: 'Grandmaster',
         ratingLabel: 'Master AI',
-        icon: '👑',
+        icon: '♛',
         skill: 20,
         maxError: 0,
         probability: 0,
@@ -4250,7 +4264,7 @@ function renderMainMenuUI() {
     const dailyPillsEl = document.getElementById('menu-daily-pills');
 
     if (avatarEl) avatarEl.textContent = playerProfile.avatar || '👑';
-    if (nameEl) setElementNameWithBadge(nameEl, playerProfile.name || 'Player', getAuthoritativeUserUid());
+    if (nameEl) setElementNameWithBadge(nameEl, playerProfile.name || 'Player', getAuthoritativeUserUid(), '', isAuthoritativeEmailVerified());
     if (userIdEl) userIdEl.textContent = `@${playerProfile.userId || 'player'}`;
     if (joinedEl) joinedEl.textContent = `Member Since: ${playerProfile.joinedDate || 'Nov 22, 2026'}`;
     
@@ -4261,7 +4275,7 @@ function renderMainMenuUI() {
     if (streakEl) streakEl.textContent = `🔥 ${streakData.streak || 0}`;
     
     if (winrateEl) {
-        winrateEl.textContent = `${computeMatchWinRate(playerProfile)}%`;
+        winrateEl.textContent = formatWinRatePercent(playerProfile);
     }
 
     if (dateLabelEl) {
@@ -4294,16 +4308,17 @@ function renderSettingsUI() {
     const syncStatus = document.getElementById('settings-acc-sync-status');
 
     if (accUserId) accUserId.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Guest (Not Linked)';
-    if (accShowName) setElementNameWithBadge(accShowName, playerProfile.name || 'Guest', getAuthoritativeUserUid());
+    const actualVerified = isAuthoritativeEmailVerified();
+    if (accShowName) setElementNameWithBadge(accShowName, playerProfile.name || 'Guest', getAuthoritativeUserUid(), '', actualVerified);
     
     if (accEmail) {
         accEmail.textContent = playerProfile.email || 'No email linked';
     }
     if (emailBadge) {
-        emailBadge.textContent = playerProfile.emailVerified ? '✅ Verified' : '⚠️ Unverified';
-        emailBadge.className = playerProfile.emailVerified ? 'badge-verified' : 'auth-status-badge unverified';
+        emailBadge.textContent = actualVerified ? '✅ Verified' : '⚠️ Unverified';
+        emailBadge.className = actualVerified ? 'badge-verified' : 'auth-status-badge unverified';
     }
-    const showEmailActions = !!(playerProfile.userId && playerProfile.email && !playerProfile.emailVerified);
+    const showEmailActions = !!(playerProfile.userId && playerProfile.email && !actualVerified);
     if (resendEmailBtn) resendEmailBtn.classList.toggle('hidden', !showEmailActions);
     if (refreshEmailBtn) refreshEmailBtn.classList.toggle('hidden', !showEmailActions);
 
@@ -6666,8 +6681,18 @@ function renderAchievements() {
     grid.innerHTML = '';
     
     let unlockedCount = 0;
+    const w = Math.max(0, Number(playerProfile.wins) || 0);
+    const l = Math.max(0, Number(playerProfile.losses) || 0);
+    const d = Math.max(0, Number(playerProfile.draws) || 0);
+    const statsSnap = {
+        ...playerProfile,
+        wins: w,
+        losses: l,
+        draws: d,
+        matches: w + l + d
+    };
     ELECTRO_ACHIEVEMENTS.forEach(ach => {
-        const isUnlocked = Boolean(ach.check(playerProfile));
+        const isUnlocked = Boolean(ach.check(statsSnap));
         if (isUnlocked) unlockedCount++;
         const card = document.createElement('div');
         card.className = `achievement-card ${isUnlocked ? 'unlocked' : 'locked'}`;
@@ -6760,6 +6785,7 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
             id: (p.id || '').toLowerCase(),
             uid: p.uid || '',
             name: cleanName,
+            emailVerified: p.emailVerified === true,
             points: Number(p.points) || 0,
             wins: Number(p.wins) || 0
         });
@@ -6774,16 +6800,19 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
             id: myId || myUid.toLowerCase(),
             uid: myUid || '',
             name: playerProfile.name || myId,
+            emailVerified: isAuthoritativeEmailVerified(),
             points: Number(playerProfile.points) || 0,
             wins: Number(playerProfile.wins) || 0
         };
         const idx = players.findIndex(p => (myUid && p.uid && p.uid === myUid) || (myId && p.id && p.id === myId));
         if (idx >= 0) {
+            const isSameAuthUid = !!(myUid && players[idx].uid && players[idx].uid === myUid);
             players[idx] = {
                 ...players[idx],
                 name: myEntry.name,
-                points: myEntry.points,
-                wins: myEntry.wins
+                emailVerified: isSameAuthUid ? myEntry.emailVerified : players[idx].emailVerified,
+                points: isSameAuthUid ? myEntry.points : players[idx].points,
+                wins: isSameAuthUid ? myEntry.wins : players[idx].wins
             };
         } else {
             players.push(myEntry);
@@ -6838,7 +6867,8 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
                 title,
                 `${medals[idx] || `#${idx + 1}`} ${p.name}`,
                 p.uid || '',
-                isMe ? ' (You)' : ''
+                isMe ? ' (You)' : '',
+                p.emailVerified === true
             );
             const meta = document.createElement('span');
             meta.className = 'history-item-meta';
@@ -6864,8 +6894,11 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
 function renderGameHistoryUI() {
     const menuTacticsEl = document.getElementById('menu-stat-tactics');
     const menuAppearancesEl = document.getElementById('menu-stat-appearances');
+    const w = Math.max(0, Number(playerProfile.wins) || 0);
+    const l = Math.max(0, Number(playerProfile.losses) || 0);
+    const d = Math.max(0, Number(playerProfile.draws) || 0);
     if (menuTacticsEl) menuTacticsEl.textContent = String(playerProfile.puzzles || 0);
-    if (menuAppearancesEl) menuAppearancesEl.textContent = String(playerProfile.matches || 0);
+    if (menuAppearancesEl) menuAppearancesEl.textContent = String(w + l + d);
 
     const menuLast5El = document.getElementById('menu-last-5-matches');
     if (menuLast5El) {
@@ -7032,14 +7065,24 @@ function setActiveAccount(acc) {
 
 function purgeLegacyData() {
     try {
-        const activeId = localStorage.getItem('electro_active_user_id');
-        if (activeId === 'viaan_patel') {
+        const deletedLegacyUid = 'UAhjXSsqfqYOVzs9YnzARQSex3y1';
+        const activeId = (localStorage.getItem('electro_active_user_id') || '').toLowerCase();
+        const activeUid = localStorage.getItem('electro_firebase_uid') || '';
+        if (activeId === 'viaan_patel' || activeId === 'crazyvoss5' || activeUid === deletedLegacyUid) {
             localStorage.removeItem('electro_active_user_id');
+            localStorage.removeItem('electro_firebase_uid');
+            localStorage.removeItem('electro_game_history');
+            localStorage.removeItem('electro_bot_records');
         }
         let list = getAccountsDB();
         if (Array.isArray(list)) {
-            // Remove any accounts that had fake .chess email
-            const filtered = list.filter(a => !(a.email && a.email.toLowerCase().includes('.chess')));
+            const filtered = list.filter(a => {
+                if (!a) return false;
+                if (a.email && a.email.toLowerCase().includes('.chess')) return false;
+                if (a.firebaseUid === deletedLegacyUid || a.uid === deletedLegacyUid) return false;
+                if (a.userId && a.userId.toLowerCase() === 'crazyvoss5') return false;
+                return true;
+            });
             if (filtered.length !== list.length) {
                 saveAccountsDB(filtered);
             }
@@ -7182,16 +7225,16 @@ function updateProfileUI() {
     const statCurrentStreak = document.getElementById('stat-current-streak');
     const statBestStreak = document.getElementById('stat-best-streak');
     const statPuzzles = document.getElementById('stat-puzzles');
-    const botDefeatedCount = document.getElementById('bot-total-defeated');
 
     const w = Math.max(0, Number(playerProfile.wins) || 0);
     const l = Math.max(0, Number(playerProfile.losses) || 0);
     const d = Math.max(0, Number(playerProfile.draws) || 0);
     const totalMatches = Math.max(0, w + l + d);
-    const computedWinRate = computeMatchWinRate(playerProfile);
+    const formattedWinRate = formatWinRatePercent(playerProfile);
+    playerProfile.matches = totalMatches;
     playerProfile.botRecords = normalizeBotRecords(playerProfile.botRecords);
     
-    if (pName) setElementNameWithBadge(pName, playerProfile.name, getAuthoritativeUserUid());
+    if (pName) setElementNameWithBadge(pName, playerProfile.name, getAuthoritativeUserUid(), '', isAuthoritativeEmailVerified());
     if (pRating) {
         const r = playerProfile.rating || 1200;
         pRating.textContent = `⚡ ${r} Elo • ${getRatingTitle(r)}`;
@@ -7200,23 +7243,20 @@ function updateProfileUI() {
     if (statWins) statWins.textContent = w;
     if (statLosses) statLosses.textContent = l;
     if (statDraws) statDraws.textContent = d;
-    if (statWinrate) statWinrate.textContent = `${computedWinRate}%`;
+    if (statWinrate) statWinrate.textContent = formattedWinRate;
     if (statCurrentStreak) statCurrentStreak.textContent = playerProfile.currentStreak || 0;
     if (statBestStreak) statBestStreak.textContent = playerProfile.bestStreak || 0;
     if (statPuzzles) statPuzzles.textContent = playerProfile.puzzles || 0;
     if (typeof renderLeaderboardUI === 'function') renderLeaderboardUI();
     
     // Opponent Computer Records (1=Sparky, 2=Knight, 3=Titan, 4=Grandmaster)
-    let totalBotsDefeated = 0;
     for (let botDiff = 1; botDiff <= 4; botDiff++) {
         const el = document.getElementById(`rec-bot-${botDiff}`);
         const rec = playerProfile.botRecords[botDiff] || { w: 0, l: 0, d: 0 };
         if (el) {
             el.textContent = `${rec.w || 0}W - ${rec.l || 0}L - ${rec.d || 0}D`;
         }
-        if ((rec.w || 0) > 0) totalBotsDefeated++;
     }
-    if (botDefeatedCount) botDefeatedCount.textContent = `${totalBotsDefeated} / 4 Defeated`;
 
     renderGameHistoryUI();
     renderAchievements();
@@ -7355,6 +7395,13 @@ const ELECTRO_ADSENSE_CONFIG = {
 function initWebAdSense() {
     // Never run AdSense inside Android WebView (Android uses native AdMob SDK)
     if (window.AndroidBridge) return;
+    const rewardedPath = (ELECTRO_ADSENSE_CONFIG.rewardedAdUnitPath || '').trim();
+    if (rewardedPath && typeof document !== 'undefined' && !document.querySelector('script[src*="gpt.js"]')) {
+        const gptScript = document.createElement('script');
+        gptScript.async = true;
+        gptScript.src = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
+        document.head.appendChild(gptScript);
+    }
     const clientId = (ELECTRO_ADSENSE_CONFIG.clientId || '').trim();
     if (!clientId || !clientId.startsWith('ca-pub-')) {
         return; // Keep containers hidden until real AdSense Publisher ID is configured
@@ -7565,7 +7612,7 @@ window.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('keydown', unlockAudioAndStartBgm, { once: true, passive: true });
 
     // Book-Style Intro (First Launch) & What's New (Once Per Update)
-    const APP_RELEASE_VERSION = '2.0.9';
+    const APP_RELEASE_VERSION = '2.0.10';
 
     // Real-time Firebase Auth session sync (Web & Android): restores cloud profile & guarantees global leaderboard registration
     if (typeof fbAttachAuthListener === 'function') {
@@ -7594,44 +7641,32 @@ window.addEventListener('DOMContentLoaded', () => {
                     ));
                     const serverPts = Number(cloudData.points) || 0;
                     const serverPuzzles = Number(cloudData.puzzles) || 0;
-                    const mergedWins = isSameLocalUser ? Math.max(Number(cloudData.wins) || 0, Number(playerProfile.wins) || 0) : (Number(cloudData.wins) || 0);
-                    const mergedLosses = isSameLocalUser ? Math.max(Number(cloudData.losses) || 0, Number(playerProfile.losses) || 0) : (Number(cloudData.losses) || 0);
-                    const mergedDraws = isSameLocalUser ? Math.max(Number(cloudData.draws) || 0, Number(playerProfile.draws) || 0) : (Number(cloudData.draws) || 0);
-                    const mergedMatches = Math.max(
-                        isSameLocalUser ? Math.max(Number(cloudData.matches) || 0, Number(playerProfile.matches) || 0) : (Number(cloudData.matches) || 0),
-                        mergedWins + mergedLosses + mergedDraws
-                    );
+                    const serverWins = Math.max(0, Number(cloudData.wins) || 0);
+                    const serverLosses = Math.max(0, Number(cloudData.losses) || 0);
+                    const serverDraws = Math.max(0, Number(cloudData.draws) || 0);
+                    const serverMatches = Math.max(0, serverWins + serverLosses + serverDraws);
                     const cloudBots = normalizeBotRecords(cloudData.botRecords);
-                    const localBots = isSameLocalUser ? normalizeBotRecords(playerProfile.botRecords) : normalizeBotRecords(null);
-                    const mergedBots = { 1: {w:0,l:0,d:0}, 2: {w:0,l:0,d:0}, 3: {w:0,l:0,d:0}, 4: {w:0,l:0,d:0} };
-                    for (let d = 1; d <= 4; d++) {
-                        mergedBots[d] = {
-                            w: Math.max(cloudBots[d].w, localBots[d].w),
-                            l: Math.max(cloudBots[d].l, localBots[d].l),
-                            d: Math.max(cloudBots[d].d, localBots[d].d)
-                        };
-                    }
 
                     const syncedAcc = {
                         firebaseUid: user.uid,
                         userId: cloudData.userId || (user.email ? user.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '') : user.uid.slice(0, 12)),
                         showName: repairedName,
                         email: cloudData.email || user.email || '',
-                        emailVerified: !!(user.emailVerified || cloudData.emailVerified),
+                        emailVerified: !!(user.emailVerified),
                         joinedDate: cloudData.joinedDate || 'Today',
                         joinedTimestamp: cloudData.joinedTimestamp || Date.now(),
                         avatar: cloudData.avatar || '👑',
                         avatarUrl: cloudData.avatarUrl || user.photoURL || '',
-                        rating: cloudData.rating || 1200,
+                        rating: Number(cloudData.rating) || 1200,
                         points: serverPts,
-                        matches: mergedMatches,
-                        wins: mergedWins,
-                        losses: mergedLosses,
-                        draws: mergedDraws,
-                        currentStreak: isSameLocalUser ? Math.max(Number(cloudData.currentStreak) || 0, Number(playerProfile.currentStreak) || 0) : (Number(cloudData.currentStreak) || 0),
-                        bestStreak: isSameLocalUser ? Math.max(Number(cloudData.bestStreak) || 0, Number(playerProfile.bestStreak) || 0) : (Number(cloudData.bestStreak) || 0),
+                        matches: serverMatches,
+                        wins: serverWins,
+                        losses: serverLosses,
+                        draws: serverDraws,
+                        currentStreak: Math.max(0, Number(cloudData.currentStreak) || 0),
+                        bestStreak: Math.max(0, Number(cloudData.bestStreak) || 0),
                         puzzles: serverPuzzles,
-                        botRecords: mergedBots
+                        botRecords: cloudBots
                     };
 
                     if (typeof setActiveAccount === 'function') {
