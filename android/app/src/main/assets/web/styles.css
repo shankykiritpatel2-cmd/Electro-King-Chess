@@ -338,8 +338,8 @@ body {
     align-items: center;
     gap: 8px;
     min-width: 0;
-    max-width: 48%;
-    flex-shrink: 1;
+    max-width: 68%;
+    flex: 0 1 auto;
 }
 
 .player-avatar-mini {
@@ -4365,8 +4365,11 @@ body,
 }
 
 .online-copy-btn {
+    width: auto !important;
+    min-width: 78px;
     padding: 6px 12px;
-    font-size: 0.76rem;
+    font-size: 0.78rem;
+    letter-spacing: 0.3px;
     white-space: nowrap;
     flex-shrink: 0;
 }
