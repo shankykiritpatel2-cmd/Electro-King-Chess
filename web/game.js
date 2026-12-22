@@ -423,6 +423,158 @@ function getPieceSvg(color, type) {
 // --- GLOBAL STATE ---
 let currentTab = 'home'; // App starts on HOME!
 let isResettingToGuest = false;
+let mandatoryUpdateRequired = false;
+let mandatoryMinVersion = null;
+let mandatoryUpdateCheckPromise = null;
+const APP_RELEASE_VERSION = '2.0.12';
+const ACTIVE_ONLINE_ROOM_STORAGE_KEY = 'electro_active_online_room';
+
+function parseSemverTuple(verStr) {
+    if (verStr === null || verStr === undefined) return null;
+    const cleaned = String(verStr).trim().replace(/^v/i, '').split('-')[0].split('+')[0].trim();
+    if (!/^\d+(?:\.\d+){0,2}$/.test(cleaned)) return null;
+    const parts = cleaned.split('.').map(n => parseInt(n, 10));
+    if (parts.some(n => Number.isNaN(n) || n < 0)) return null;
+    return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+}
+
+function compareSemver(verA, verB) {
+    const a = parseSemverTuple(verA);
+    const b = parseSemverTuple(verB);
+    if (!a || !b) return 0;
+    for (let i = 0; i < 3; i++) {
+        if (a[i] < b[i]) return -1;
+        if (a[i] > b[i]) return 1;
+    }
+    return 0;
+}
+
+function extractMinVersionFromConfig(data) {
+    if (!data || typeof data !== 'object') return null;
+    for (const [key, val] of Object.entries(data)) {
+        if (String(key).trim() === 'minVersion' && val !== null && val !== undefined) {
+            const raw = (typeof val === 'object' && val.stringValue !== undefined) ? val.stringValue : val;
+            const trimmed = String(raw).trim().replace(/^v/i, '');
+            if (parseSemverTuple(trimmed)) return trimmed;
+        }
+    }
+    return null;
+}
+
+function evaluateMandatoryUpdate(installedVersion, minVersion) {
+    const cur = parseSemverTuple(installedVersion);
+    const min = parseSemverTuple(minVersion);
+    if (!cur || !min) {
+        return { needsUpdate: false, installedVersion: String(installedVersion || ''), minVersion: String(minVersion || '') };
+    }
+    return {
+        needsUpdate: compareSemver(installedVersion, minVersion) < 0,
+        installedVersion: `${cur[0]}.${cur[1]}.${cur[2]}`,
+        minVersion: `${min[0]}.${min[1]}.${min[2]}`
+    };
+}
+
+function showMandatoryUpdateModal(installedVer, requiredVer) {
+    const modal = document.getElementById('mandatory-update-modal');
+    if (!modal) return;
+    const curEl = document.getElementById('mandatory-cur-ver');
+    const minEl = document.getElementById('mandatory-min-ver');
+    const descEl = document.getElementById('mandatory-update-desc');
+    const actionBtn = document.getElementById('mandatory-update-action-btn');
+    const playLink = document.getElementById('mandatory-play-link');
+
+    if (curEl) curEl.textContent = `v${installedVer || APP_RELEASE_VERSION}`;
+    if (minEl) minEl.textContent = `v${requiredVer || mandatoryMinVersion || APP_RELEASE_VERSION}`;
+
+    const isAndroidApp = !!(window.AndroidBridge || document.documentElement.classList.contains('is-android'));
+    if (descEl) {
+        descEl.textContent = isAndroidApp
+            ? `Your app version (v${installedVer || APP_RELEASE_VERSION}) is older than the required v${requiredVer}. Update on Google Play to continue playing.`
+            : `Your Electro King version (v${installedVer || APP_RELEASE_VERSION}) is older than the required v${requiredVer}. Reload to update to the latest version and continue playing.`;
+    }
+    if (actionBtn) {
+        actionBtn.textContent = isAndroidApp ? 'Update on Google Play ⚡' : 'Update App Now 🔄';
+        actionBtn.onclick = async () => {
+            const targetUrl = 'https://play.google.com/store/apps/details?id=com.electroking.chess';
+            if (isAndroidApp) {
+                try {
+                    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+                } catch (err) {
+                    window.location.href = targetUrl;
+                }
+                return;
+            }
+            actionBtn.disabled = true;
+            actionBtn.textContent = 'Updating... ⏳';
+            try {
+                if ('serviceWorker' in navigator) {
+                    const regs = await navigator.serviceWorker.getRegistrations();
+                    await Promise.all(regs.map(r => r.unregister().catch(() => {})));
+                }
+                if (typeof caches !== 'undefined' && caches.keys) {
+                    const keys = await caches.keys();
+                    await Promise.all(keys.map(k => caches.delete(k).catch(() => {})));
+                }
+            } catch (e) {}
+            const sep = window.location.search ? '&' : '?';
+            window.location.replace(window.location.pathname + sep + 'update=' + Date.now());
+        };
+    }
+    if (playLink) {
+        playLink.classList.toggle('hidden', isAndroidApp);
+    }
+
+    if (typeof pauseGame === 'function') pauseGame();
+    modal.classList.remove('hidden');
+}
+
+async function fetchFreshMinVersionWithRetries(maxAttempts = 3) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+            let cfgData = null;
+            if (typeof fbFetchAppConfigSettings === 'function') {
+                cfgData = await fbFetchAppConfigSettings();
+            } else if (typeof isFirebaseReady !== 'undefined' && isFirebaseReady && typeof fbDb !== 'undefined' && fbDb) {
+                const snap = await fbDb.collection('appConfig').doc('settings').get({ source: 'server' });
+                if (snap && snap.exists) cfgData = snap.data();
+            }
+            const parsedMin = extractMinVersionFromConfig(cfgData);
+            if (parsedMin) return parsedMin;
+        } catch (err) {
+            if (attempt < maxAttempts) {
+                await new Promise(resolve => setTimeout(resolve, attempt * 600));
+            }
+        }
+    }
+    return null;
+}
+
+async function enforceMandatoryUpdateCheck() {
+    if (mandatoryUpdateCheckPromise) return mandatoryUpdateCheckPromise;
+    mandatoryUpdateCheckPromise = (async () => {
+        try {
+            const minVer = await fetchFreshMinVersionWithRetries(3);
+            if (!minVer) return false;
+            const res = evaluateMandatoryUpdate(APP_RELEASE_VERSION, minVer);
+            if (res.needsUpdate) {
+                mandatoryUpdateRequired = true;
+                mandatoryMinVersion = res.minVersion;
+                showMandatoryUpdateModal(res.installedVersion, res.minVersion);
+                return true;
+            }
+            mandatoryUpdateRequired = false;
+            mandatoryMinVersion = res.minVersion;
+            const modal = document.getElementById('mandatory-update-modal');
+            if (modal) modal.classList.add('hidden');
+            return false;
+        } catch (e) {
+            return false;
+        } finally {
+            mandatoryUpdateCheckPromise = null;
+        }
+    })();
+    return mandatoryUpdateCheckPromise;
+}
 let playerProfile = {
     firebaseUid: localStorage.getItem('electro_firebase_uid') || '',
     name: localStorage.getItem('electro_player_name') || 'Player',
@@ -967,6 +1119,30 @@ function hasSideMatingMaterial(side, b) {
     return minors >= 2;
 }
 
+function renderMiniAvatar(el, avatarUrl, fallbackIcon = '♞') {
+    if (!el) return;
+    el.textContent = '';
+    const safeUrl = (typeof avatarUrl === 'string') ? avatarUrl.trim() : '';
+    if (safeUrl && /^(https?:|data:image\/)/i.test(safeUrl)) {
+        const img = document.createElement('img');
+        img.src = safeUrl;
+        img.alt = '';
+        img.style.cssText = 'width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;';
+        img.onerror = () => {
+            el.textContent = fallbackIcon || '♞';
+        };
+        el.appendChild(img);
+    } else {
+        el.textContent = fallbackIcon || '♞';
+    }
+}
+
+function getBottomPlayerColor() {
+    if (gameMode === 'online') return onlineMySide === 'black' ? 'black' : 'white';
+    if (gameMode === 'ai') return playerSide === 'black' ? 'black' : 'white';
+    return isManualFlipped ? 'black' : 'white';
+}
+
 function getOpponentNameForHistory() {
     if (gameMode === 'ai') {
         return playerNames[botSide] || activeBotIdentity.botName || getDifficultyProfile(difficulty).botName;
@@ -986,6 +1162,10 @@ function concludeMatchAsDraw(message) {
     pendingAiDrawOffer = false;
     clearActiveHint(false);
     stopClock();
+    if (gameMode === 'online' && onlineRoomCode) {
+        if (typeof saveActiveOnlineRoomSession === 'function') saveActiveOnlineRoomSession(null);
+        if (typeof fbLeaveOnlineRoom === 'function') fbLeaveOnlineRoom(onlineRoomCode, 'draw', 'finished');
+    }
     const oppName = getOpponentNameForHistory();
     showGameOverModal(message || 'Draw! The match ended in a draw. 🤝', 'Draw');
     onMatchConcluded('draw', oppName, history.length);
@@ -1499,6 +1679,10 @@ function drawBoardSnapshot(snapBoard, snapLastMove, snapTurn) {
 }
 
 function handle2PlayerSquareClick(r, c) {
+    if (mandatoryUpdateRequired) {
+        showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+        return;
+    }
     if (isGameOver || isGamePaused) return;
     if (gameMode === 'ai' && turn === botSide) return;
     if (gameMode === 'online' && turn !== onlineMySide) {
@@ -1553,6 +1737,48 @@ let onlineRoomCode = null;
 let onlineMySide = 'white';
 let onlineUnsubscribe = null;
 let onlineLastSyncedMoves = 0;
+let onlineRoomStatus = 'idle'; // 'idle', 'waiting', 'active', 'closed', 'abandoned', 'draw', 'finished'
+
+function saveActiveOnlineRoomSession(sessionObj) {
+    try {
+        if (!sessionObj) {
+            localStorage.removeItem(ACTIVE_ONLINE_ROOM_STORAGE_KEY);
+        } else {
+            localStorage.setItem(ACTIVE_ONLINE_ROOM_STORAGE_KEY, JSON.stringify(sessionObj));
+        }
+    } catch (e) {}
+}
+
+function hideOnlineCopyBar() {
+    const copyBar = document.getElementById('online-room-copy-bar');
+    const codeDisp = document.getElementById('online-room-code-display');
+    const codeIn = document.getElementById('online-room-code-input');
+    if (copyBar) copyBar.classList.add('hidden');
+    if (codeDisp) codeDisp.value = '';
+    if (codeIn) codeIn.value = '';
+}
+
+function leaveAndClearOnlineRoom(reason = 'left') {
+    if (onlineUnsubscribe) {
+        try { onlineUnsubscribe(); } catch (e) {}
+        onlineUnsubscribe = null;
+    }
+    const prevCode = onlineRoomCode;
+    const prevSide = onlineMySide;
+    onlineRoomCode = null;
+    onlineRoomStatus = 'idle';
+    onlineLastSyncedMoves = 0;
+    saveActiveOnlineRoomSession(null);
+    hideOnlineCopyBar();
+
+    if (prevCode && typeof fbLeaveOnlineRoom === 'function') {
+        fbLeaveOnlineRoom(prevCode, prevSide, reason);
+    }
+    if (gameMode === 'online') {
+        gameMode = 'ai';
+        isMatchActive = false;
+    }
+}
 
 function checkDailyLoginStreak() {
     try {
@@ -1679,6 +1905,12 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
             
             const oppName = getOpponentNameForHistory();
             const isHumanWin = gameMode === 'online' ? (winner === onlineMySide) : (winner === playerSide);
+            if (gameMode === 'online' && onlineRoomCode) {
+                saveActiveOnlineRoomSession(null);
+                if (typeof fbLeaveOnlineRoom === 'function') {
+                    fbLeaveOnlineRoom(onlineRoomCode, winner, 'finished');
+                }
+            }
             onMatchConcluded(isHumanWin ? 'win' : 'loss', oppName, history.length);
         } else {
             concludeMatchAsDraw('Stalemate! The match ends in a draw.');
@@ -2379,47 +2611,50 @@ function updateHUD() {
     if (turnDot) {
         turnDot.style.backgroundColor = turn === 'white' ? 'var(--primary)' : 'var(--accent)';
     }
+
+    const bottomColor = getBottomPlayerColor();
+    const topColor = bottomColor === 'white' ? 'black' : 'white';
     
     // Sort captured pieces by value descending (Q -> R -> B -> N -> P)
     const sortPieces = (a, b) => (PIECE_VALUES[b.type] || 0) - (PIECE_VALUES[a.type] || 0);
-    const whiteCapturedSorted = [...captured.white].sort(sortPieces);
-    const blackCapturedSorted = [...captured.black].sort(sortPieces);
+    const bottomCapturedSorted = [...captured[bottomColor]].sort(sortPieces);
+    const topCapturedSorted = [...captured[topColor]].sort(sortPieces);
     
-    const capWhite = document.getElementById('captured-by-white');
-    const capBlack = document.getElementById('captured-by-black');
-    if (capWhite) {
-        capWhite.innerHTML = whiteCapturedSorted.map(p => `<div class="captured-piece-mini">${getPieceSvg('black', p.type)}</div>`).join('');
+    const capBottom = document.getElementById('captured-by-white');
+    const capTop = document.getElementById('captured-by-black');
+    if (capBottom) {
+        capBottom.innerHTML = bottomCapturedSorted.map(p => `<div class="captured-piece-mini">${getPieceSvg(topColor, p.type)}</div>`).join('');
     }
-    if (capBlack) {
-        capBlack.innerHTML = blackCapturedSorted.map(p => `<div class="captured-piece-mini">${getPieceSvg('white', p.type)}</div>`).join('');
+    if (capTop) {
+        capTop.innerHTML = topCapturedSorted.map(p => `<div class="captured-piece-mini">${getPieceSvg(bottomColor, p.type)}</div>`).join('');
     }
     
-    // Material advantage calculation
-    const whiteScore = captured.white.reduce((acc, p) => acc + (PIECE_VALUES[p.type] || 0), 0);
-    const blackScore = captured.black.reduce((acc, p) => acc + (PIECE_VALUES[p.type] || 0), 0);
-    const diff = whiteScore - blackScore;
+    // Material advantage calculation relative to bottom player vs top opponent
+    const bottomScore = captured[bottomColor].reduce((acc, p) => acc + (PIECE_VALUES[p.type] || 0), 0);
+    const topScore = captured[topColor].reduce((acc, p) => acc + (PIECE_VALUES[p.type] || 0), 0);
+    const diff = bottomScore - topScore;
     
-    const advWhite = document.getElementById('advantage-white');
-    const advBlack = document.getElementById('advantage-black');
-    if (advWhite && advBlack) {
+    const advBottom = document.getElementById('advantage-white');
+    const advTop = document.getElementById('advantage-black');
+    if (advBottom && advTop) {
         if (diff > 0) {
-            advWhite.textContent = `+${diff}`;
-            advWhite.classList.remove('hidden');
-            advBlack.classList.add('hidden');
+            advBottom.textContent = `+${diff}`;
+            advBottom.classList.remove('hidden');
+            advTop.classList.add('hidden');
         } else if (diff < 0) {
-            advBlack.textContent = `+${Math.abs(diff)}`;
-            advBlack.classList.remove('hidden');
-            advWhite.classList.add('hidden');
+            advTop.textContent = `+${Math.abs(diff)}`;
+            advTop.classList.remove('hidden');
+            advBottom.classList.add('hidden');
         } else {
-            advWhite.classList.add('hidden');
-            advBlack.classList.add('hidden');
+            advBottom.classList.add('hidden');
+            advTop.classList.add('hidden');
         }
     }
     
-    const clkW = document.getElementById('clock-white');
-    const clkB = document.getElementById('clock-black');
-    if (clkW) clkW.classList.toggle('active', turn === 'white' && matchClockLimit > 0);
-    if (clkB) clkB.classList.toggle('active', turn === 'black' && matchClockLimit > 0);
+    const clkBottom = document.getElementById('clock-white');
+    const clkTop = document.getElementById('clock-black');
+    if (clkBottom) clkBottom.classList.toggle('active', turn === bottomColor && matchClockLimit > 0);
+    if (clkTop) clkTop.classList.toggle('active', turn === topColor && matchClockLimit > 0);
 }
 
 // =========================================================
@@ -2460,6 +2695,12 @@ function resumeClockTicker() {
             } else {
                 isGameOver = true;
                 isMatchActive = false;
+                if (gameMode === 'online' && onlineRoomCode) {
+                    saveActiveOnlineRoomSession(null);
+                    if (typeof fbLeaveOnlineRoom === 'function') {
+                        fbLeaveOnlineRoom(onlineRoomCode, winner, 'finished');
+                    }
+                }
                 showGameOverModal(`Time expired! ${winnerName} wins on time!`, winnerName);
                 const oppName = getOpponentNameForHistory();
                 const isHumanWin = gameMode === 'online' ? (winner === onlineMySide) : (winner === playerSide);
@@ -2482,6 +2723,9 @@ function updateClockDisplay() {
         if (tb) tb.textContent = '∞';
         return;
     }
+
+    const bottomColor = getBottomPlayerColor();
+    const topColor = bottomColor === 'white' ? 'black' : 'white';
     
     const format = t => {
         const m = Math.floor(Math.max(0, t) / 60);
@@ -2490,8 +2734,8 @@ function updateClockDisplay() {
     };
     const tw = document.getElementById('time-white');
     const tb = document.getElementById('time-black');
-    if (tw) tw.textContent = format(clockTimes.white);
-    if (tb) tb.textContent = format(clockTimes.black);
+    if (tw) tw.textContent = format(clockTimes[bottomColor]);
+    if (tb) tb.textContent = format(clockTimes[topColor]);
 }
 
 // Pause and Resume APIs for Android lifecycle and UI
@@ -2528,8 +2772,12 @@ function resumeGame() {
 }
 
 function handleAndroidBack() {
-    // If an overlay modal is active, close it
-    const openModal = document.querySelector('.modal-overlay:not(.hidden)');
+    if (mandatoryUpdateRequired) {
+        showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+        return true;
+    }
+    // If an overlay modal is active, close it (never close mandatory update modal)
+    const openModal = document.querySelector('.modal-overlay:not(.hidden):not(#mandatory-update-modal)');
     if (openModal) {
         openModal.classList.add('hidden');
         if (openModal.id === 'pause-modal') resumeGame();
@@ -2575,6 +2823,9 @@ window.onAndroidBackground = function() {
 
 window.onAndroidForeground = function() {
     audio.resumeBgm();
+    if (typeof enforceMandatoryUpdateCheck === 'function') {
+        enforceMandatoryUpdateCheck();
+    }
 };
 
 // Promotion Dialog
@@ -4334,9 +4585,17 @@ function renderSettingsUI() {
 // =========================================================
 
 function switchTab(tabId) {
+    if (mandatoryUpdateRequired) {
+        showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+        return;
+    }
     currentTab = tabId;
     if (tabId !== 'arena' && tabId !== 'battle') {
         clearActiveHint(false);
+        // If host navigates away from Arena while still waiting for an opponent, close & invalidate the waiting room
+        if (gameMode === 'online' && onlineRoomCode && onlineRoomStatus === 'waiting') {
+            leaveAndClearOnlineRoom('left');
+        }
     }
     
     document.querySelectorAll('.tab-screen').forEach(s => s.classList.remove('active'));
@@ -4489,6 +4748,11 @@ function setupEventListeners() {
     
     if (modeAiBtn && modeLocalBtn) {
         modeAiBtn.addEventListener('click', () => {
+            if (onlineRoomCode || onlineUnsubscribe || gameMode === 'online') {
+                leaveAndClearOnlineRoom('left');
+            } else {
+                hideOnlineCopyBar();
+            }
             modeAiBtn.classList.add('active');
             modeLocalBtn.classList.remove('active');
             if (modeOnlineBtn) modeOnlineBtn.classList.remove('active');
@@ -4501,6 +4765,11 @@ function setupEventListeners() {
             if (startBtnRow) startBtnRow.classList.remove('hidden');
         });
         modeLocalBtn.addEventListener('click', () => {
+            if (onlineRoomCode || onlineUnsubscribe || gameMode === 'online') {
+                leaveAndClearOnlineRoom('left');
+            } else {
+                hideOnlineCopyBar();
+            }
             modeLocalBtn.classList.add('active');
             modeAiBtn.classList.remove('active');
             if (modeOnlineBtn) modeOnlineBtn.classList.remove('active');
@@ -4599,6 +4868,18 @@ function setupEventListeners() {
     const homeStartBtn = document.getElementById('home-start-btn');
     if (homeStartBtn) {
         homeStartBtn.addEventListener('click', () => {
+            if (mandatoryUpdateRequired) {
+                showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+                return;
+            }
+            // Clear any leftover Online Friend room before starting vs AI or Pass & Play
+            if (onlineRoomCode || onlineUnsubscribe || gameMode === 'online') {
+                const isLocalModeSelected = modeLocalBtn && modeLocalBtn.classList.contains('active');
+                leaveAndClearOnlineRoom('left');
+                gameMode = isLocalModeSelected ? 'local' : 'ai';
+            } else {
+                hideOnlineCopyBar();
+            }
             // Save custom player name (never let stale "Guest Player" overwrite a signed-in profile name)
             const nameInput = document.getElementById('home-player-name');
             const customName = nameInput?.value?.trim();
@@ -4867,8 +5148,12 @@ function setupEventListeners() {
             clearActiveHint(false);
             stopClock();
             resetStockfishGame();
-            if (gameMode === 'online' && onlineRoomCode && typeof fbLeaveOnlineRoom === 'function') {
-                fbLeaveOnlineRoom(onlineRoomCode, onlineMySide);
+            if (gameMode === 'online' && onlineRoomCode) {
+                saveActiveOnlineRoomSession(null);
+                hideOnlineCopyBar();
+                if (typeof fbLeaveOnlineRoom === 'function') {
+                    fbLeaveOnlineRoom(onlineRoomCode, onlineMySide, 'abandoned');
+                }
             }
             const resignerColor = gameMode === 'online' ? onlineMySide : (gameMode === 'ai' ? playerSide : turn);
             const winnerColor = resignerColor === 'white' ? 'black' : 'white';
@@ -4995,77 +5280,6 @@ function setupEventListeners() {
         bindCheckbox(id, 'confirmAbandon');
     });
     
-    // Quit Match Button & Clean Abort (separate from Draw & Resign)
-    const quitBtn = document.getElementById('quit-btn');
-    const quitModal = document.getElementById('quit-modal');
-    const quitConfirmBtn = document.getElementById('quit-confirm-btn');
-    const quitCancelBtn = document.getElementById('quit-cancel-btn');
-
-    function quitActiveMatch() {
-        resetStockfishGame();
-        if (aiMoveTimeout) {
-            clearTimeout(aiMoveTimeout);
-            aiMoveTimeout = null;
-        }
-        clearActiveHint(false);
-        stopClock();
-        pendingPromotion = null;
-        pendingAiDrawOffer = false;
-
-        ['quit-modal', 'resign-modal', 'draw-modal', 'draw-respond-modal', 'pause-modal', 'gameover-modal', 'promotion-modal', 'match-options-modal'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.classList.add('hidden');
-        });
-
-        if (onlineUnsubscribe) {
-            onlineUnsubscribe();
-            onlineUnsubscribe = null;
-        }
-        if (gameMode === 'online' && onlineRoomCode) {
-            if (!isGameOver && typeof fbLeaveOnlineRoom === 'function') {
-                fbLeaveOnlineRoom(onlineRoomCode, onlineMySide);
-            }
-            onlineRoomCode = null;
-            gameMode = 'ai';
-        }
-        const copyBar = document.getElementById('online-room-copy-bar');
-        if (copyBar) copyBar.classList.add('hidden');
-
-        isGameOver = false;
-        isGamePaused = false;
-        isMatchActive = false;
-        replayIndex = -1;
-        turn = 'white';
-        selectedSquare = null;
-        lastMove = null;
-        history = [];
-        captured = { white: [], black: [] };
-        moveHistoryNotation = [];
-        const repBanner = document.getElementById('replay-notice-banner');
-        if (repBanner) repBanner.classList.add('hidden');
-
-        init2PlayerBoard();
-        renderMoveHistoryChips();
-        updateHUD();
-        updateClockDisplay();
-        draw2PlayerBoard();
-        switchTab('home');
-    }
-
-    if (quitBtn) {
-        quitBtn.addEventListener('click', () => {
-            if (quitModal) quitModal.classList.remove('hidden');
-        });
-    }
-    if (quitCancelBtn) {
-        quitCancelBtn.addEventListener('click', () => {
-            if (quitModal) quitModal.classList.add('hidden');
-        });
-    }
-    if (quitConfirmBtn) {
-        quitConfirmBtn.addEventListener('click', quitActiveMatch);
-    }
-
     // In-Game Menu Button -> PAUSE & RETURN TO HOME
     const menuBtn = document.getElementById('menu-btn');
     if (menuBtn) {
@@ -5088,6 +5302,11 @@ function setupEventListeners() {
     if (pauseHomeBtn) {
         pauseHomeBtn.addEventListener('click', () => {
             document.getElementById('pause-modal').classList.add('hidden');
+            if (gameMode === 'online' || onlineRoomCode) {
+                leaveAndClearOnlineRoom(isGameOver ? 'finished' : 'left');
+            } else {
+                hideOnlineCopyBar();
+            }
             switchTab('home');
         });
     }
@@ -6392,12 +6611,22 @@ function generateStockfishInfinitePuzzle(callback) {
     if (gameoverHomeBtn) {
         gameoverHomeBtn.addEventListener('click', () => {
             document.getElementById('gameover-modal').classList.add('hidden');
+            if (gameMode === 'online' || onlineRoomCode) {
+                leaveAndClearOnlineRoom('finished');
+            } else {
+                hideOnlineCopyBar();
+            }
             switchTab('home');
         });
     }
     if (restartBtn) {
         restartBtn.addEventListener('click', () => {
             document.getElementById('gameover-modal').classList.add('hidden');
+            if (gameMode === 'online' || onlineRoomCode) {
+                leaveAndClearOnlineRoom('finished');
+                switchTab('setup');
+                return;
+            }
             startNew2PlayerGame();
         });
     }
@@ -6439,13 +6668,18 @@ function generateStockfishInfinitePuzzle(callback) {
 
     // --- PC WEB KEYBOARD SHORTCUTS ---
     window.addEventListener('keydown', (e) => {
+        if (mandatoryUpdateRequired) {
+            e.preventDefault();
+            showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+            return;
+        }
         // Do not intercept keystrokes if player is typing in an input field
         const activeTag = document.activeElement ? document.activeElement.tagName : '';
         if (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) return;
 
-        // Escape: close topmost open modal or return to home
+        // Escape: close topmost dismissible modal or pause match
         if (e.key === 'Escape') {
-            const openModals = document.querySelectorAll('.modal-overlay:not(.hidden)');
+            const openModals = document.querySelectorAll('.modal-overlay:not(.hidden):not(#mandatory-update-modal)');
             if (openModals.length > 0) {
                 openModals.forEach(m => m.classList.add('hidden'));
                 e.preventDefault();
@@ -6537,6 +6771,14 @@ function generateStockfishInfinitePuzzle(callback) {
 }
 
 function startNew2PlayerGame() {
+    // Always clear any lingering Online Friend session & Copy bar before launching vs AI / Local
+    if (onlineRoomCode || onlineUnsubscribe) {
+        const preservedMode = gameMode === 'local' ? 'local' : 'ai';
+        leaveAndClearOnlineRoom('left');
+        gameMode = preservedMode;
+    } else {
+        hideOnlineCopyBar();
+    }
     isGameOver = false;
     isGamePaused = false;
     isMatchActive = true;
@@ -6568,13 +6810,14 @@ function startNew2PlayerGame() {
         const myAvatar = document.getElementById('bottom-player-avatar');
         const myTag = document.getElementById('player-name-tag');
         const mySub = document.getElementById('player-sub-tag');
+        const bottomIsBlack = isManualFlipped;
         
-        if (oppAvatar) oppAvatar.textContent = '⚫';
-        if (oppTag) oppTag.textContent = playerNames.black;
-        if (oppSub) oppSub.textContent = 'Black Army';
-        if (myAvatar) myAvatar.textContent = '⚪';
-        if (myTag) myTag.textContent = playerNames.white;
-        if (mySub) mySub.textContent = 'White Army';
+        if (oppAvatar) renderMiniAvatar(oppAvatar, '', bottomIsBlack ? '⚪' : '⚫');
+        if (oppTag) oppTag.textContent = bottomIsBlack ? playerNames.white : playerNames.black;
+        if (oppSub) oppSub.textContent = bottomIsBlack ? 'White Army' : 'Black Army';
+        if (myAvatar) renderMiniAvatar(myAvatar, '', bottomIsBlack ? '⚫' : '⚪');
+        if (myTag) myTag.textContent = bottomIsBlack ? playerNames.black : playerNames.white;
+        if (mySub) mySub.textContent = bottomIsBlack ? 'Black Army' : 'White Army';
     } else {
         const pName = playerProfile.name || 'Player';
         playerNames[playerSide] = pName;
@@ -6587,10 +6830,10 @@ function startNew2PlayerGame() {
         const myTag = document.getElementById('player-name-tag');
         const mySub = document.getElementById('player-sub-tag');
         
-        if (oppAvatar) oppAvatar.textContent = diffInfo.icon;
+        if (oppAvatar) renderMiniAvatar(oppAvatar, '', diffInfo.icon);
         if (oppTag) oppTag.textContent = diffInfo.botName;
         if (oppSub) oppSub.textContent = `${diffInfo.name} • ${diffInfo.ratingLabel}`;
-        if (myAvatar) myAvatar.textContent = '👑';
+        if (myAvatar) renderMiniAvatar(myAvatar, playerProfile.avatarUrl || '', playerProfile.avatar || '👑');
         if (myTag) setElementNameWithBadge(myTag, pName, getAuthoritativeUserUid());
         if (mySub) mySub.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Player';
     }
@@ -7618,7 +7861,8 @@ window.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('keydown', unlockAudioAndStartBgm, { once: true, passive: true });
 
     // Book-Style Intro (First Launch) & What's New (Once Per Update)
-    const APP_RELEASE_VERSION = '2.0.11';
+    // Immediate Mandatory Update Check (non-cached server fetch with retries on startup)
+    enforceMandatoryUpdateCheck();
 
     // Real-time Firebase Auth session sync (Web & Android): restores cloud profile & guarantees global leaderboard registration
     if (typeof fbAttachAuthListener === 'function') {
@@ -7700,27 +7944,17 @@ window.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Optional Force-Update Check via Firestore (appConfig/settings.minVersion)
-    setTimeout(async () => {
-        try {
-            if (typeof isFirebaseReady !== 'undefined' && isFirebaseReady && typeof fbDb !== 'undefined' && fbDb) {
-                const cfg = await fbDb.collection('appConfig').doc('settings').get();
-                if (cfg.exists && cfg.data() && cfg.data().minVersion) {
-                    const minV = String(cfg.data().minVersion).split('.').map(Number);
-                    const curV = APP_RELEASE_VERSION.split('.').map(Number);
-                    const needsUpdate = (curV[0] < minV[0]) ||
-                        (curV[0] === minV[0] && curV[1] < minV[1]) ||
-                        (curV[0] === minV[0] && curV[1] === minV[1] && (curV[2] || 0) < (minV[2] || 0));
-                    if (needsUpdate) {
-                        const ov = document.createElement('div');
-                        ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(5,8,18,0.97);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;color:#fff;';
-                        ov.innerHTML = '<h2 style="color:#00f3ff;margin-bottom:10px;">⚡ Update Required</h2><p style="max-width:320px;color:#cbd5e1;margin-bottom:20px;">A newer version of Electro King Chess is available. Please update to continue playing.</p><a href="https://play.google.com/store/apps/details?id=com.electroking.chess" target="_blank" style="background:linear-gradient(135deg,#00f3ff,#8b5cf6);color:#080c14;font-weight:800;padding:12px 24px;border-radius:10px;text-decoration:none;">Update on Google Play</a>';
-                        document.body.appendChild(ov);
-                    }
-                }
-            }
-        } catch (e) {}
-    }, 2500);
+    // Re-check Mandatory App Update when app returns to foreground / network reconnects
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && typeof enforceMandatoryUpdateCheck === 'function') {
+            enforceMandatoryUpdateCheck();
+        }
+    });
+    window.addEventListener('online', () => {
+        if (typeof enforceMandatoryUpdateCheck === 'function') {
+            enforceMandatoryUpdateCheck();
+        }
+    });
     const introSeen = localStorage.getItem('electro_intro_seen');
     const lastSeenVer = localStorage.getItem('electro_last_seen_version');
     const introModal = document.getElementById('intro-book-modal');
@@ -7788,22 +8022,37 @@ window.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Online Friend Match (Create & Join Room)
+    // Online Friend Match (Create, Join, Reconnect, Real-Time Opponent Card & Copy Bar Lifecycle)
     const createRoomBtn = document.getElementById('online-create-room-btn');
     const joinRoomBtn = document.getElementById('online-join-room-btn');
     const roomCodeInput = document.getElementById('online-room-code-input');
 
-    function startOnlineMatch(code, mySide, oppName, oppAvatarUrl = '') {
-        if (onlineUnsubscribe) { onlineUnsubscribe(); onlineUnsubscribe = null; }
+    function startOnlineMatch(code, mySide, oppInfoOrName, oppAvatarUrl = '', initialRoomData = null) {
+        if (onlineUnsubscribe) {
+            try { onlineUnsubscribe(); } catch (e) {}
+            onlineUnsubscribe = null;
+        }
         gameMode = 'online';
         onlineRoomCode = code;
         onlineMySide = mySide;
         playerSide = mySide;
         botSide = mySide === 'white' ? 'black' : 'white';
         onlineLastSyncedMoves = 0;
+        onlineRoomStatus = (initialRoomData && initialRoomData.status) ? initialRoomData.status : (mySide === 'black' ? 'active' : 'waiting');
+        // Board orientation stays White-bottom for Host and Black-bottom for Guest
         isManualFlipped = (mySide === 'black');
-        playerNames.white = mySide === 'white' ? (playerProfile.name || 'You') : (oppName || 'Friend');
-        playerNames.black = mySide === 'black' ? (playerProfile.name || 'You') : (oppName || 'Friend');
+
+        const initialOppObj = (oppInfoOrName && typeof oppInfoOrName === 'object')
+            ? oppInfoOrName
+            : { name: oppInfoOrName || '', avatarUrl: oppAvatarUrl || '', uid: '', sub: '', avatar: '♞', emailVerified: false };
+
+        playerNames.white = mySide === 'white' ? (playerProfile.name || 'You') : (initialOppObj.name || 'Online Friend');
+        playerNames.black = mySide === 'black' ? (playerProfile.name || 'You') : (initialOppObj.name || 'Online Friend');
+
+        if (initialRoomData && typeof initialRoomData.clockLimit === 'number' && initialRoomData.clockLimit >= 0) {
+            matchClockLimit = initialRoomData.clockLimit;
+        }
+
         init2PlayerBoard();
         isGamePaused = false;
         isGameOver = false;
@@ -7812,43 +8061,90 @@ window.addEventListener('DOMContentLoaded', () => {
         if (matchClockLimit > 0) {
             clockTimes = { white: matchClockLimit, black: matchClockLimit };
         }
+
+        // Bottom bar ALWAYS shows ONLY the current local user
+        const myAvatarEl = document.getElementById('bottom-player-avatar');
+        const myTag = document.getElementById('player-name-tag');
+        const mySub = document.getElementById('player-sub-tag');
+        if (myAvatarEl) renderMiniAvatar(myAvatarEl, playerProfile.avatarUrl || '', playerProfile.avatar || '👑');
+        if (myTag) setElementNameWithBadge(myTag, playerProfile.name || 'You', getAuthoritativeUserUid());
+        if (mySub) mySub.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Online Player';
+
+        // Top bar ALWAYS shows ONLY opponent's info (never local user's profile)
+        const updateOppUI = (oppData, connStatusText = 'Connected 🟢') => {
+            const oppTag = document.getElementById('opponent-name-tag');
+            const oppSub = document.getElementById('opponent-sub-tag');
+            const oppAvatar = document.getElementById('top-player-avatar');
+            const hasOpp = !!(oppData && oppData.name && oppData.status !== 'waiting');
+
+            if (!hasOpp) {
+                if (oppTag) oppTag.textContent = 'Waiting for opponent...';
+                if (oppSub) oppSub.textContent = `Room #${code} • Waiting ⏳`;
+                if (oppAvatar) renderMiniAvatar(oppAvatar, '', '♞');
+                return;
+            }
+            if (oppTag) {
+                setElementNameWithBadge(
+                    oppTag,
+                    oppData.name,
+                    oppData.uid || '',
+                    '',
+                    oppData.emailVerified === true
+                );
+            }
+            if (oppSub) {
+                const subPrefix = oppData.sub ? `${oppData.sub} • ` : '';
+                oppSub.textContent = `${subPrefix}${connStatusText}`;
+            }
+            if (oppAvatar) {
+                renderMiniAvatar(oppAvatar, oppData.avatarUrl || '', oppData.avatar || '♞');
+            }
+        };
+
+        const isWaitingHost = (mySide === 'white' && onlineRoomStatus === 'waiting' && !initialOppObj.name);
+        updateOppUI({
+            ...initialOppObj,
+            status: onlineRoomStatus
+        }, onlineRoomStatus === 'active' ? 'Connected 🟢' : 'Waiting ⏳');
+
+        // Replay existing moves cleanly if reconnecting to an already active match
+        if (initialRoomData && Array.isArray(initialRoomData.moves) && initialRoomData.moves.length > 0) {
+            initialRoomData.moves.forEach(mv => {
+                if (mv && mv.from && mv.to && !isGameOver) {
+                    execute2PlayerMove(mv.from, mv.to, mv.promo || null, true);
+                }
+            });
+            onlineLastSyncedMoves = Math.max(onlineLastSyncedMoves, initialRoomData.moves.length, Number(initialRoomData.movesCount) || 0);
+        }
+
+        saveActiveOnlineRoomSession({
+            code,
+            mySide,
+            uid: getAuthoritativeUserUid(),
+            clockLimit: matchClockLimit
+        });
+
         switchTab('arena');
         syncHintButtonVisibility();
         updateHUD();
         updateClockDisplay();
         draw2PlayerBoard();
-        if (mySide === 'black' && matchClockLimit > 0) {
+        if (onlineRoomStatus === 'active' && matchClockLimit > 0 && !isGameOver) {
             startClock();
         }
 
-        const myTag = document.getElementById('player-name-tag');
-        const mySub = document.getElementById('player-sub-tag');
-        if (myTag) setElementNameWithBadge(myTag, playerProfile.name || 'You', getAuthoritativeUserUid());
-        if (mySub) mySub.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Online Player';
-
-        const updateOppUI = (name, avatarUrl) => {
-            const oppTag = document.getElementById('opponent-name-tag');
-            const oppSub = document.getElementById('opponent-sub-tag');
-            const oppAvatar = document.getElementById('top-player-avatar');
-            if (oppTag && name) oppTag.textContent = name;
-            if (oppSub) oppSub.textContent = 'Online Friend';
-            if (oppAvatar) {
-                oppAvatar.innerHTML = avatarUrl
-                    ? `<img src="${avatarUrl}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`
-                    : '♞';
-            }
-        };
-        updateOppUI(oppName, oppAvatarUrl);
-
+        // Show Copy Code bar ONLY while Host is waiting for an opponent; hide immediately once opponent joins
         const copyBar = document.getElementById('online-room-copy-bar');
         const codeDisp = document.getElementById('online-room-code-display');
         const copyBtn = document.getElementById('online-copy-code-btn');
-        if (copyBar) copyBar.classList.remove('hidden');
-        if (codeDisp) codeDisp.value = code;
+        if (copyBar) {
+            copyBar.classList.toggle('hidden', !isWaitingHost);
+        }
+        if (codeDisp) codeDisp.value = isWaitingHost ? code : '';
         if (copyBtn) {
             copyBtn.onclick = () => {
                 if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(code).then(() => showToast(`📋 Room Code ${code} copied!`, 'success'));
+                    navigator.clipboard.writeText(code).then(() => showToast(`📋 Room Code ${code} copied!`, 'success')).catch(() => {});
                 } else if (codeDisp) {
                     codeDisp.select();
                     document.execCommand('copy');
@@ -7859,41 +8155,102 @@ window.addEventListener('DOMContentLoaded', () => {
 
         if (typeof fbListenOnlineRoom === 'function') {
             let lastNetWarnTs = 0;
+            let wasDisconnected = false;
             onlineUnsubscribe = fbListenOnlineRoom(code, (data) => {
                 if (!data || gameMode !== 'online' || onlineRoomCode !== code) return;
+
                 if (data._listenerError) {
+                    wasDisconnected = true;
                     const nowTs = Date.now();
                     if (nowTs - lastNetWarnTs > 6000) {
                         lastNetWarnTs = nowTs;
-                        showToast('⚠️ Connection interrupted — reconnecting to room...', 'warning', 3500);
+                        showToast('⚠️ Network interrupted — reconnecting to match...', 'warning', 3500);
+                    }
+                    const oppSub = document.getElementById('opponent-sub-tag');
+                    if (oppSub && onlineRoomStatus === 'active') {
+                        oppSub.textContent = 'Reconnecting... ⏳';
                     }
                     return;
                 }
+
                 if (data._roomDeleted) {
                     if (!isGameOver) {
                         stopClock();
                         isGameOver = true;
                         isMatchActive = false;
-                        showToast('Opponent closed the online room.', 'info', 4000);
+                        onlineRoomStatus = 'closed';
+                        saveActiveOnlineRoomSession(null);
+                        hideOnlineCopyBar();
+                        showToast('Online room was closed.', 'info', 4000);
                     }
                     return;
                 }
+
+                onlineRoomStatus = data.status || onlineRoomStatus;
+                const oppIsGuest = (onlineMySide === 'white');
+                const liveOpp = oppIsGuest
+                    ? {
+                        name: data.guestName || '',
+                        sub: data.guestSub || '',
+                        avatar: data.guestAvatar || '♞',
+                        avatarUrl: data.guestAvatarUrl || '',
+                        uid: data.guestUid || '',
+                        emailVerified: data.guestEmailVerified === true,
+                        status: data.status || 'waiting'
+                    }
+                    : {
+                        name: data.hostName || '',
+                        sub: data.hostSub || '',
+                        avatar: data.hostAvatar || '♛',
+                        avatarUrl: data.hostAvatarUrl || '',
+                        uid: data.hostUid || '',
+                        emailVerified: data.hostEmailVerified === true,
+                        status: data.status || 'waiting'
+                    };
+
+                // Hide Copy Code panel for BOTH players as soon as opponent has joined (status becomes active or guestName exists)
+                if (data.status === 'active' || data.guestName) {
+                    if (copyBar) copyBar.classList.add('hidden');
+                    if (codeDisp) codeDisp.value = '';
+                }
+
+                if (liveOpp.name) {
+                    const oppSide = onlineMySide === 'white' ? 'black' : 'white';
+                    playerNames[oppSide] = liveOpp.name;
+                    const statusLabel = data.status === 'abandoned'
+                        ? 'Left Match 🔴'
+                        : (data.status === 'draw' || data.status === 'finished' ? 'Match Ended' : 'Connected 🟢');
+                    updateOppUI(liveOpp, statusLabel);
+                }
+
+                if (wasDisconnected && data.status === 'active') {
+                    wasDisconnected = false;
+                    showToast('✅ Connection restored!', 'success', 2000);
+                }
+
                 if (data.status === 'active' && matchClockLimit > 0 && !clockInterval && !isGameOver && !isGamePaused) {
                     startClock();
                 }
-                const liveOppName = onlineMySide === 'white' ? data.guestName : data.hostName;
-                const liveOppAvatar = onlineMySide === 'white' ? data.guestAvatarUrl : data.hostAvatarUrl;
-                if (liveOppName) {
-                    const oppSide = onlineMySide === 'white' ? 'black' : 'white';
-                    playerNames[oppSide] = liveOppName;
-                    updateOppUI(liveOppName, liveOppAvatar || '');
+
+                if (data.status === 'closed' && !isGameOver) {
+                    stopClock();
+                    isGameOver = true;
+                    isMatchActive = false;
+                    saveActiveOnlineRoomSession(null);
+                    hideOnlineCopyBar();
+                    showGameOverModal('Waiting room was closed before the match began.', 'Room Closed');
+                    return;
                 }
+
                 if (data.status === 'draw' && !isGameOver) {
                     const modalEl = document.getElementById('draw-respond-modal');
                     if (modalEl) modalEl.classList.add('hidden');
+                    saveActiveOnlineRoomSession(null);
+                    hideOnlineCopyBar();
                     concludeMatchAsDraw('Draw Agreed! Both players agreed to a draw. 🤝');
                     return;
                 }
+
                 if (data.drawOfferBy && data.drawOfferBy !== onlineMySide && !isGameOver) {
                     const offerToken = `${data.drawOfferBy}:${data.drawOfferTs || data.movesCount || 0}`;
                     if (offerToken !== lastOnlineDeclinedOfferToken) {
@@ -7906,9 +8263,13 @@ window.addEventListener('DOMContentLoaded', () => {
                         if (modalEl) modalEl.classList.remove('hidden');
                     }
                 }
+
                 if (data.status === 'abandoned' && !isGameOver) {
+                    stopClock();
                     isGameOver = true;
                     isMatchActive = false;
+                    saveActiveOnlineRoomSession(null);
+                    hideOnlineCopyBar();
                     const iWon = data.winnerSide === onlineMySide;
                     if (iWon) {
                         showGameOverModal('Opponent left the match! You win by forfeit!', playerProfile.name || 'You');
@@ -7916,7 +8277,17 @@ window.addEventListener('DOMContentLoaded', () => {
                     }
                     return;
                 }
-                if (data.movesCount > onlineLastSyncedMoves && data.lastMove) {
+
+                // Catch up any missed moves (handles reconnects & simultaneous updates seamlessly)
+                if (Array.isArray(data.moves) && data.moves.length > history.length) {
+                    for (let idx = history.length; idx < data.moves.length; idx++) {
+                        const mv = data.moves[idx];
+                        if (mv && mv.from && mv.to && !isGameOver) {
+                            execute2PlayerMove(mv.from, mv.to, mv.promo || null, true);
+                        }
+                    }
+                    onlineLastSyncedMoves = Math.max(onlineLastSyncedMoves, data.moves.length, Number(data.movesCount) || 0);
+                } else if (data.movesCount > onlineLastSyncedMoves && data.lastMove) {
                     onlineLastSyncedMoves = data.movesCount;
                     if (turn !== onlineMySide) {
                         execute2PlayerMove(data.lastMove.from, data.lastMove.to, data.lastMove.promo || null, true);
@@ -7926,16 +8297,62 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // Close waiting room on tab close/navigation away if no opponent joined yet; preserve active match for reload recovery
+    window.addEventListener('pagehide', () => {
+        if (gameMode === 'online' && onlineRoomCode && onlineRoomStatus === 'waiting' && typeof fbLeaveOnlineRoom === 'function') {
+            saveActiveOnlineRoomSession(null);
+            fbLeaveOnlineRoom(onlineRoomCode, onlineMySide, 'left');
+        }
+    });
+
+    // Attempt seamless reconnection if page reloaded during an active Online Friend match
+    try {
+        const savedOnlineRaw = localStorage.getItem(ACTIVE_ONLINE_ROOM_STORAGE_KEY);
+        if (savedOnlineRaw && typeof fbGetOnlineRoom === 'function') {
+            const savedOnline = JSON.parse(savedOnlineRaw);
+            if (savedOnline && savedOnline.code && (savedOnline.mySide === 'white' || savedOnline.mySide === 'black')) {
+                setTimeout(async () => {
+                    try {
+                        if (typeof isFirebaseReady === 'undefined' || !isFirebaseReady) return;
+                        const room = await fbGetOnlineRoom(savedOnline.code);
+                        if (!room || room.status !== 'active') {
+                            saveActiveOnlineRoomSession(null);
+                            return;
+                        }
+                        const curUid = getAuthoritativeUserUid();
+                        if (savedOnline.uid && curUid && savedOnline.uid !== curUid) return;
+                        const oppObj = savedOnline.mySide === 'white'
+                            ? { name: room.guestName || 'Online Friend', sub: room.guestSub || '', avatar: room.guestAvatar || '♞', avatarUrl: room.guestAvatarUrl || '', uid: room.guestUid || '', emailVerified: room.guestEmailVerified === true }
+                            : { name: room.hostName || 'Host', sub: room.hostSub || '', avatar: room.hostAvatar || '♛', avatarUrl: room.hostAvatarUrl || '', uid: room.hostUid || '', emailVerified: room.hostEmailVerified === true };
+                        startOnlineMatch(savedOnline.code, savedOnline.mySide, oppObj, oppObj.avatarUrl || '', room);
+                        showToast(`🌐 Reconnected to Room #${savedOnline.code}!`, 'success', 3000);
+                    } catch (reErr) {}
+                }, 700);
+            }
+        }
+    } catch (e) {}
+
     if (createRoomBtn) {
         createRoomBtn.addEventListener('click', async () => {
+            if (mandatoryUpdateRequired) {
+                showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+                return;
+            }
             try {
                 if (typeof fbCreateOnlineRoom !== 'function' || !isFirebaseReady) {
                     showToast('⚠️ Firebase is offline. Check your internet connection.', 'warning');
                     return;
                 }
-                const code = await fbCreateOnlineRoom(playerProfile.name || 'Host', playerProfile.avatarUrl || '');
+                if (onlineRoomCode) leaveAndClearOnlineRoom('left');
+                const code = await fbCreateOnlineRoom({
+                    name: playerProfile.name || 'Host',
+                    sub: playerProfile.userId ? `@${playerProfile.userId}` : 'Host',
+                    avatar: playerProfile.avatar || '👑',
+                    avatarUrl: playerProfile.avatarUrl || '',
+                    clockLimit: matchClockLimit
+                });
                 showToast(`🌐 Room #${code} created! Share this code with your friend.`, 'success', 8000);
-                startOnlineMatch(code, 'white', 'Waiting for friend...', '');
+                startOnlineMatch(code, 'white', { name: '', status: 'waiting' }, '', { status: 'waiting', clockLimit: matchClockLimit });
             } catch (e) {
                 showToast(`❌ ${e.message || 'Could not create room.'}`, 'error');
             }
@@ -7944,9 +8361,17 @@ window.addEventListener('DOMContentLoaded', () => {
 
     if (joinRoomBtn) {
         joinRoomBtn.addEventListener('click', async () => {
+            if (mandatoryUpdateRequired) {
+                showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+                return;
+            }
             const code = roomCodeInput ? roomCodeInput.value.trim() : '';
-            if (!code || code.length < 6) {
+            if (!code || !/^\d{6}$/.test(code)) {
                 showToast('⚠️ Enter a valid 6-digit room code.', 'warning');
+                return;
+            }
+            if (onlineRoomCode && onlineRoomCode === code) {
+                showToast('⚠️ You cannot join your own Online Friend room.', 'warning');
                 return;
             }
             try {
@@ -7954,9 +8379,31 @@ window.addEventListener('DOMContentLoaded', () => {
                     showToast('⚠️ Firebase is offline. Check your internet connection.', 'warning');
                     return;
                 }
-                const room = await fbJoinOnlineRoom(code, playerProfile.name || 'Friend', playerProfile.avatarUrl || '');
-                showToast(`🤝 Joined Room #${code}! You play Black.`, 'success', 4000);
-                startOnlineMatch(code, 'black', room.hostName || 'Host', room.hostAvatarUrl || '');
+                const room = await fbJoinOnlineRoom(code, {
+                    name: playerProfile.name || 'Friend',
+                    sub: playerProfile.userId ? `@${playerProfile.userId}` : 'Guest',
+                    avatar: playerProfile.avatar || '👑',
+                    avatarUrl: playerProfile.avatarUrl || ''
+                });
+                if (onlineRoomCode && onlineRoomCode !== code) {
+                    leaveAndClearOnlineRoom('left');
+                }
+                showToast(room._reconnected ? `🌐 Rejoined Room #${code}!` : `🤝 Joined Room #${code}! You play Black.`, 'success', 4000);
+                startOnlineMatch(
+                    code,
+                    'black',
+                    {
+                        name: room.hostName || 'Host',
+                        sub: room.hostSub || '',
+                        avatar: room.hostAvatar || '♛',
+                        avatarUrl: room.hostAvatarUrl || '',
+                        uid: room.hostUid || '',
+                        emailVerified: room.hostEmailVerified === true,
+                        status: 'active'
+                    },
+                    room.hostAvatarUrl || '',
+                    room
+                );
             } catch (e) {
                 showToast(`❌ ${e.message || 'Could not join room.'}`, 'error');
             }

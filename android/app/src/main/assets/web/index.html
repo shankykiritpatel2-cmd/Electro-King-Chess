@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=58">
+    <link rel="stylesheet" href="styles.css?v=59">
     <!-- PWA Manifest link -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
@@ -416,18 +416,13 @@
                         <span class="action-icon">🏠</span>
                         <span class="action-txt">Menu<kbd class="pc-kbd">Esc</kbd></span>
                     </button>
-
-                    <button id="quit-btn" class="clean-action-btn quit-action" title="Quit Match">
-                        <span class="action-icon">🚪</span>
-                        <span class="action-txt">Quit</span>
-                    </button>
                 </div>
 
-                <!-- ONLINE ROOM CODE COPY BAR (SHOWN AT BOTTOM IN ONLINE FRIEND MATCH) -->
-                <div id="online-room-copy-bar" class="hidden" style="display:flex; align-items:center; gap:8px; margin-top:8px; padding:8px 12px; background:rgba(0,245,212,0.08); border:1px solid var(--primary); border-radius:10px; width:100%; max-width:420px;">
-                    <span style="font-size:0.78rem; color:var(--text-muted); font-weight:700;">Room Code:</span>
-                    <input type="text" id="online-room-code-display" readonly style="flex:1; background:#0b0e18; border:1px solid rgba(255,255,255,0.2); color:#fff; font-weight:800; text-align:center; padding:6px; border-radius:6px; font-size:0.9rem; letter-spacing:2px;">
-                    <button type="button" id="online-copy-code-btn" class="primary-btn btn-sm" style="padding:6px 12px; font-size:0.78rem;">📋 Copy</button>
+                <!-- ONLINE ROOM CODE COPY BAR (SHOWN ONLY WHILE WAITING FOR OPPONENT IN ONLINE FRIEND MATCH) -->
+                <div id="online-room-copy-bar" class="online-room-copy-bar hidden">
+                    <span class="online-copy-label">Room Code:</span>
+                    <input type="text" id="online-room-code-display" class="online-copy-input" readonly>
+                    <button type="button" id="online-copy-code-btn" class="primary-btn btn-sm online-copy-btn">📋 Copy</button>
                 </div>
             </section>
 
@@ -1371,18 +1366,6 @@
         </div>
     </div>
 
-    <!-- QUIT MATCH CONFIRMATION MODAL -->
-    <div class="modal-overlay hidden" id="quit-modal" role="dialog" aria-modal="true" aria-labelledby="quit-modal-title">
-        <div class="modal-card text-center">
-            <h2 class="glow-text" id="quit-modal-title">QUIT MATCH? 🚪</h2>
-            <p class="modal-sub" id="quit-modal-desc">Quit this match? Current game progress will be lost.</p>
-            <div class="modal-btn-row">
-                <button type="button" id="quit-cancel-btn" class="secondary-btn">Cancel</button>
-                <button type="button" id="quit-confirm-btn" class="start-btn quit-confirm-btn">Quit</button>
-            </div>
-        </div>
-    </div>
-
     <!-- DRAW OFFER MODAL -->
     <div class="modal-overlay hidden" id="draw-modal">
         <div class="modal-card text-center">
@@ -1474,15 +1457,29 @@
     <!-- WHAT'S NEW AFTER UPDATE MODAL (SHOWN ONCE PER VERSION) -->
     <div class="modal-overlay hidden" id="whats-new-modal" style="z-index: 9997;">
         <div class="modal-card" style="max-width:420px;">
-            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.11 ⚡</h2>
+            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.12 ⚡</h2>
             <p class="modal-sub" style="text-align:center;">Latest improvements &amp; fixes</p>
             <ul style="font-size:0.84rem; color:#e2e8f0; line-height:1.6; padding-left:18px; margin:10px 0 16px;">
-                <li><b>Refined Arena &amp; Mobile Fit:</b> Eliminated horizontal clipping on compact phones so every action button and board edge fits cleanly on screen.</li>
-                <li><b>Match Polish &amp; Resign Accuracy:</b> Accurate resign detection in vs. AI and Online matches, crisp Undo cancellation for AI searches, and single-source play-time tracking.</li>
-                <li><b>Online Friend Match Reliability:</b> Match timer sync, duplicate/ended room protection, and connection interruption handling.</li>
-                <li><b>Chess-Themed UI &amp; Tiers:</b> Unified chess piece icons and clear Beginner, Intermediate, Advanced (1700 Elo), and Expert difficulty labels.</li>
+                <li><b>Online Friend Match Overhaul:</b> Proper room lifecycle locking, self-join/duplicate account prevention, clean departure handling, auto-hiding Copy Code bar once joined, and accurate opponent-only profile cards.</li>
+                <li><b>Streamlined Arena Controls:</b> Removed redundant Quit controls and refined responsive alignment so board, timers, and buttons never overlap.</li>
+                <li><b>Mandatory App Update Gate:</b> Startup server-verified semantic version check (`appConfig/settings.minVersion`) with non-dismissible update enforcement across Web and Android.</li>
             </ul>
             <button type="button" class="start-btn" id="whats-new-close-btn" style="width:100%;">AWESOME! ⚡</button>
+        </div>
+    </div>
+
+    <!-- MANDATORY APP UPDATE MODAL (NON-DISMISSIBLE UNTIL UPDATED) -->
+    <div class="modal-overlay hidden" id="mandatory-update-modal" role="alertdialog" aria-modal="true" aria-labelledby="mandatory-update-title" style="z-index: 99999; background: rgba(4, 7, 15, 0.96);">
+        <div class="modal-card text-center mandatory-update-card">
+            <div class="mandatory-update-icon">⚡👑</div>
+            <h2 class="glow-text" id="mandatory-update-title">UPDATE REQUIRED</h2>
+            <p class="modal-sub" id="mandatory-update-desc" style="margin-bottom: 12px;">A newer version of Electro King Chess is required to continue playing.</p>
+            <div class="mandatory-version-box">
+                <div><span>Installed:</span> <strong id="mandatory-cur-ver">v2.0.12</strong></div>
+                <div><span>Required:</span> <strong id="mandatory-min-ver">v2.0.12</strong></div>
+            </div>
+            <button type="button" class="start-btn" id="mandatory-update-action-btn" style="width: 100%; margin-top: 14px;">UPDATE NOW ⚡</button>
+            <a href="https://play.google.com/store/apps/details?id=com.electroking.chess" target="_blank" rel="noopener noreferrer" id="mandatory-play-link" class="mandatory-secondary-link">Open on Google Play</a>
         </div>
     </div>
 
@@ -1494,9 +1491,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
-    <script src="firebase-service.js?v=58"></script>
+    <script src="firebase-service.js?v=59"></script>
 
-    <script src="game.js?v=58"></script>
+    <script src="game.js?v=59"></script>
     <script>
         // Service Worker registration for PWA (skip & clean up on localhost dev servers)
         if ('serviceWorker' in navigator) {

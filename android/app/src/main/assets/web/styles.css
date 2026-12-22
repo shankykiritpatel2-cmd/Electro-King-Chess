@@ -337,26 +337,46 @@ body {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
+    max-width: 48%;
+    flex-shrink: 1;
 }
 
 .player-avatar-mini {
-    font-size: 1.15rem;
+    font-size: 1.05rem;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    border-radius: 50%;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.06);
+    flex-shrink: 0;
 }
 
 .player-name-group {
     display: flex;
     flex-direction: column;
+    min-width: 0;
 }
 
 .player-name-tag {
     font-size: 0.8rem;
     font-weight: 800;
     color: #f1f5f9;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .player-sub-tag {
     font-size: 0.58rem;
     color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .captured-list {
@@ -2628,7 +2648,8 @@ body.is-android .android-only-widget {
     .replay-notice-banner {
         width: min(85vw, 464px, calc(100dvh - 360px));
     }
-    .in-game-controls-widget {
+    .in-game-controls-widget,
+    .online-room-copy-bar {
         width: min(85vw, 464px, calc(100dvh - 360px));
         gap: 6px;
         margin-top: 2px;
@@ -4307,20 +4328,83 @@ body,
     }
 }
 
-.clean-action-btn.quit-action {
-    border-color: rgba(239, 68, 68, 0.38);
-    color: #fca5a5;
+.online-room-copy-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px auto 6px auto;
+    padding: 7px 10px;
+    background: rgba(0, 245, 212, 0.08);
+    border: 1px solid var(--primary);
+    border-radius: 10px;
+    width: min(94vw, 440px, calc(100dvh - 270px));
+    max-width: 100%;
+    box-sizing: border-box;
+    flex-shrink: 0;
 }
 
-.clean-action-btn.quit-action:hover {
-    border-color: #ef4444;
+.online-copy-label {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.online-copy-input {
+    flex: 1;
+    min-width: 0;
+    background: #0b0e18;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #fff;
+    font-weight: 800;
+    text-align: center;
+    padding: 5px 8px;
+    border-radius: 6px;
+    font-size: 0.88rem;
+    letter-spacing: 2px;
+}
+
+.online-copy-btn {
+    padding: 6px 12px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.mandatory-update-card {
+    max-width: 390px;
+    border: 1.5px solid var(--primary);
+    box-shadow: 0 0 36px rgba(0, 243, 255, 0.24), 0 18px 40px rgba(0, 0, 0, 0.85);
+}
+
+.mandatory-update-icon {
+    font-size: 2.3rem;
+    margin-bottom: 6px;
+}
+
+.mandatory-version-box {
+    display: flex;
+    justify-content: space-around;
+    gap: 12px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 0.8rem;
+    color: #cbd5e1;
+}
+
+.mandatory-version-box strong {
     color: #ffffff;
 }
 
-.quit-confirm-btn {
-    background: linear-gradient(135deg, #ef4444, #b91c1c) !important;
-    color: #ffffff !important;
-    border-color: #ef4444 !important;
+.mandatory-secondary-link {
+    display: inline-block;
+    margin-top: 10px;
+    font-size: 0.76rem;
+    color: var(--primary);
+    text-decoration: underline;
+    opacity: 0.85;
 }
 
 /* Home Screen Horizontal PLAY Banner Card */

@@ -138,8 +138,36 @@ service cloud.firestore {
     }
 
     // Online Friend Match Rooms: rooms/{roomCode}
+    // Rooms are immutable after reaching closed/abandoned/draw/finished so old codes cannot be reused.
     match /rooms/{roomCode} {
-      allow read, create, update: if true;
+      allow read: if true;
+      allow create: if roomCode.matches('^[0-9]{6}$')
+        && request.resource.data.code == roomCode
+        && request.resource.data.status == 'waiting'
+        && request.resource.data.movesCount == 0
+        && request.resource.data.hostName is string
+        && request.resource.data.hostName.size() >= 1
+        && request.resource.data.hostName.size() <= 60
+        && (!isAuthenticated()
+            || !('hostUid' in request.resource.data)
+            || request.resource.data.hostUid == ''
+            || request.resource.data.hostUid == request.auth.uid);
+      allow update: if resource != null
+        && resource.data.status in ['waiting', 'active']
+        && request.resource.data.code == resource.data.code
+        && (!('hostUid' in resource.data) || request.resource.data.hostUid == resource.data.hostUid)
+        && request.resource.data.status in ['waiting', 'active', 'closed', 'abandoned', 'draw', 'finished']
+        && (!(resource.data.status == 'waiting' && request.resource.data.status == 'active')
+            || (request.resource.data.guestName is string
+                && request.resource.data.guestName.size() >= 1
+                && request.resource.data.guestName.size() <= 60
+                && (!isAuthenticated()
+                    || !('hostUid' in resource.data)
+                    || resource.data.hostUid == ''
+                    || (request.auth.uid != resource.data.hostUid
+                        && (!('guestUid' in request.resource.data)
+                            || request.resource.data.guestUid == ''
+                            || request.resource.data.guestUid == request.auth.uid)))));
       allow delete: if false;
     }
 

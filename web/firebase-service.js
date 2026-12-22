@@ -604,57 +604,165 @@ async function fbSaveProfile(profile) {
     }
 }
 
-async function fbCreateOnlineRoom(hostName, hostAvatarUrl = '') {
+function getOnlineClientSessionId() {
+    try {
+        if (typeof localStorage !== 'undefined') {
+            let cid = localStorage.getItem('electro_online_client_id');
+            if (!cid) {
+                cid = 'ek_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+                localStorage.setItem('electro_online_client_id', cid);
+            }
+            return cid;
+        }
+    } catch (e) {}
+    return 'ek_mem_' + (typeof FIREBASE_CONFIG !== 'undefined' ? 'session' : 'anon');
+}
+
+async function fbCreateOnlineRoom(hostMetaOrName, hostAvatarUrl = '') {
     if (!isFirebaseReady || !fbDb) throw new Error('Firebase is offline.');
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const meta = (hostMetaOrName && typeof hostMetaOrName === 'object')
+        ? hostMetaOrName
+        : { name: hostMetaOrName, avatarUrl: hostAvatarUrl };
     const hostUid = (fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid) ? fbAuth.currentUser.uid : '';
-    await fbDb.collection('rooms').doc(code).set({
-        code,
+    const hostClientId = getOnlineClientSessionId();
+    const hostEmailVerified = !!(fbAuth && fbAuth.currentUser && fbAuth.currentUser.emailVerified === true);
+
+    let chosenCode = null;
+    for (let attempt = 0; attempt < 6; attempt++) {
+        const candidate = String(Math.floor(100000 + Math.random() * 900000));
+        const snap = await fbDb.collection('rooms').doc(candidate).get().catch(() => null);
+        if (!snap || !snap.exists) {
+            chosenCode = candidate;
+            break;
+        }
+    }
+    if (!chosenCode) throw new Error('Could not allocate a unique room code. Please try again.');
+
+    await fbDb.collection('rooms').doc(chosenCode).set({
+        code: chosenCode,
         hostUid,
-        hostName: hostName || 'Host',
-        hostAvatarUrl: hostAvatarUrl || '',
+        hostClientId,
+        hostName: String(meta.name || 'Host').trim() || 'Host',
+        hostSub: String(meta.sub || '').trim(),
+        hostAvatar: String(meta.avatar || '♛').trim() || '♛',
+        hostAvatarUrl: String(meta.avatarUrl || '').trim(),
+        hostEmailVerified,
         guestUid: '',
+        guestClientId: '',
         guestName: '',
+        guestSub: '',
+        guestAvatar: '',
         guestAvatarUrl: '',
+        guestEmailVerified: false,
         status: 'waiting',
+        clockLimit: Number(meta.clockLimit) || 0,
+        moves: [],
         movesCount: 0,
         lastMove: null,
         clientTs: Date.now()
     });
-    return code;
+    return chosenCode;
 }
 
-async function fbJoinOnlineRoom(code, guestName, guestAvatarUrl = '') {
+async function fbJoinOnlineRoom(code, guestMetaOrName, guestAvatarUrl = '') {
     if (!isFirebaseReady || !fbDb) throw new Error('Firebase is offline.');
     const clean = String(code || '').trim();
+    if (!/^\d{6}$/.test(clean)) throw new Error('Enter a valid 6-digit room code.');
+    const meta = (guestMetaOrName && typeof guestMetaOrName === 'object')
+        ? guestMetaOrName
+        : { name: guestMetaOrName, avatarUrl: guestAvatarUrl };
     const ref = fbDb.collection('rooms').doc(clean);
-    const doc = await ref.get();
-    if (!doc.exists) throw new Error('Room #' + clean + ' not found.');
-    const room = doc.data() || {};
-    if (room.status === 'abandoned' || room.status === 'draw' || room.status === 'finished') {
-        throw new Error('Room #' + clean + ' match has already ended.');
-    }
     const guestUid = (fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid) ? fbAuth.currentUser.uid : '';
-    if (room.status === 'active' && room.guestName && (!guestUid || (room.guestUid && room.guestUid !== guestUid))) {
-        throw new Error('Room #' + clean + ' is already occupied.');
+    const guestClientId = getOnlineClientSessionId();
+    const guestEmailVerified = !!(fbAuth && fbAuth.currentUser && fbAuth.currentUser.emailVerified === true);
+
+    const runTx = async (tx) => {
+        const doc = await tx.get(ref);
+        if (!doc.exists) throw new Error('Room #' + clean + ' not found.');
+        const room = doc.data() || {};
+        if (['closed', 'abandoned', 'draw', 'finished'].includes(room.status)) {
+            throw new Error('Room #' + clean + ' is closed or has already ended.');
+        }
+
+        // Prevent same-account or same-browser-session host from joining their own room as Black
+        if ((guestUid && room.hostUid && guestUid === room.hostUid) ||
+            (!guestUid && !room.hostUid && room.hostClientId && guestClientId && room.hostClientId === guestClientId)) {
+            throw new Error('You cannot join your own Online Friend room from the same account.');
+        }
+
+        if (room.status === 'active') {
+            const isReturningGuest = (guestUid && room.guestUid && room.guestUid === guestUid) ||
+                (!guestUid && room.guestClientId && guestClientId && room.guestClientId === guestClientId);
+            if (isReturningGuest) {
+                return { ...room, _reconnected: true };
+            }
+            throw new Error('Room #' + clean + ' is already occupied.');
+        }
+
+        const guestPatch = {
+            guestUid,
+            guestClientId,
+            guestName: String(meta.name || 'Friend').trim() || 'Friend',
+            guestSub: String(meta.sub || '').trim(),
+            guestAvatar: String(meta.avatar || '♞').trim() || '♞',
+            guestAvatarUrl: String(meta.avatarUrl || '').trim(),
+            guestEmailVerified,
+            status: 'active',
+            clientTs: Date.now()
+        };
+        tx.update(ref, guestPatch);
+        return { ...room, ...guestPatch, _reconnected: false };
+    };
+
+    if (typeof fbDb.runTransaction === 'function') {
+        return await fbDb.runTransaction(runTx);
     }
-    await ref.update({
-        guestUid,
-        guestName: guestName || 'Friend',
-        guestAvatarUrl: guestAvatarUrl || '',
-        status: 'active',
-        clientTs: Date.now()
+    const fallbackDoc = await ref.get();
+    return await runTx({
+        get: async () => fallbackDoc,
+        update: (r, data) => r.update(data)
     });
-    return room;
+}
+
+async function fbGetOnlineRoom(code) {
+    if (!isFirebaseReady || !fbDb || !code) return null;
+    const ref = fbDb.collection('rooms').doc(String(code).trim());
+    let doc;
+    try {
+        doc = await ref.get({ source: 'server' });
+    } catch (e) {
+        doc = await ref.get();
+    }
+    return (doc && doc.exists) ? doc.data() : null;
 }
 
 async function fbSendOnlineMove(code, moveObj, movesCount) {
     if (!isFirebaseReady || !fbDb || !code) return;
-    await fbDb.collection('rooms').doc(String(code)).update({
-        lastMove: moveObj,
-        movesCount: movesCount,
-        clientTs: Date.now()
-    }).catch(() => {});
+    const ref = fbDb.collection('rooms').doc(String(code));
+    if (typeof fbDb.runTransaction === 'function') {
+        await fbDb.runTransaction(async (tx) => {
+            const snap = await tx.get(ref);
+            if (!snap.exists) return;
+            const d = snap.data() || {};
+            if (['closed', 'abandoned', 'draw', 'finished'].includes(d.status)) return;
+            const prevMoves = Array.isArray(d.moves) ? d.moves.slice() : [];
+            if (prevMoves.length < movesCount) {
+                prevMoves.push(moveObj);
+            }
+            tx.update(ref, {
+                lastMove: moveObj,
+                moves: prevMoves,
+                movesCount: Math.max(Number(d.movesCount) || 0, movesCount),
+                clientTs: Date.now()
+            });
+        }).catch(() => {});
+    } else {
+        await ref.update({
+            lastMove: moveObj,
+            movesCount: movesCount,
+            clientTs: Date.now()
+        }).catch(() => {});
+    }
 }
 
 function fbListenOnlineRoom(code, onUpdate) {
@@ -674,17 +782,87 @@ function fbListenOnlineRoom(code, onUpdate) {
     });
 }
 
-async function fbLeaveOnlineRoom(code, leaverSide) {
+async function fbLeaveOnlineRoom(code, leaverSide, reason = 'left') {
     if (!isFirebaseReady || !fbDb || !code) return;
     const ref = fbDb.collection('rooms').doc(String(code));
     try {
-        await ref.update({
-            status: 'abandoned',
-            winnerSide: leaverSide === 'white' ? 'black' : 'white',
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-        setTimeout(() => { ref.delete().catch(() => {}); }, 3000);
+        const applyClose = async (tx) => {
+            const snap = await tx.get(ref);
+            if (!snap.exists) return;
+            const d = snap.data() || {};
+            if (['closed', 'abandoned', 'draw', 'finished'].includes(d.status)) return;
+
+            if (d.status === 'waiting') {
+                tx.update(ref, {
+                    status: 'closed',
+                    closedReason: 'host_left_waiting',
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    clientTs: Date.now()
+                });
+            } else if (reason === 'finished') {
+                tx.update(ref, {
+                    status: 'finished',
+                    winnerSide: leaverSide || '',
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    clientTs: Date.now()
+                });
+            } else {
+                tx.update(ref, {
+                    status: 'abandoned',
+                    winnerSide: leaverSide === 'white' ? 'black' : 'white',
+                    abandonedBy: leaverSide || '',
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    clientTs: Date.now()
+                });
+            }
+        };
+        if (typeof fbDb.runTransaction === 'function') {
+            await fbDb.runTransaction(applyClose);
+        } else {
+            const snap = await ref.get();
+            await applyClose({
+                get: async () => snap,
+                update: (r, data) => r.update(data)
+            });
+        }
     } catch (e) {}
+}
+
+async function fbFetchAppConfigSettings() {
+    // Try server-fresh Firestore read first, then uncached REST endpoint as fallback (never stale persistence cache)
+    const parseDocData = (obj) => {
+        if (!obj || typeof obj !== 'object') return null;
+        let minVer = '';
+        for (const [k, v] of Object.entries(obj)) {
+            if (String(k).trim() === 'minVersion' && v !== undefined && v !== null) {
+                minVer = String(typeof v === 'object' && v.stringValue !== undefined ? v.stringValue : v).trim();
+                break;
+            }
+        }
+        return minVer ? { minVersion: minVer, raw: obj } : null;
+    };
+
+    if (typeof isFirebaseReady !== 'undefined' && isFirebaseReady && typeof fbDb !== 'undefined' && fbDb) {
+        try {
+            const cfg = await fbDb.collection('appConfig').doc('settings').get({ source: 'server' });
+            if (cfg && cfg.exists) {
+                const parsed = parseDocData(cfg.data());
+                if (parsed) return parsed;
+            }
+        } catch (serverErr) {
+            // Fall through to uncached REST fetch below (never silently serve stale cache when online)
+        }
+    }
+
+    if (typeof fetch === 'function') {
+        const restUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/appConfig/settings?t=${Date.now()}`;
+        const resp = await fetch(restUrl, { method: 'GET', cache: 'no-store' });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const json = await resp.json();
+        const parsed = parseDocData(json && json.fields ? json.fields : json);
+        if (parsed) return parsed;
+    }
+    return null;
 }
 
 async function fbLoadLeaderboard(sortBy = 'points', maxResults = 50) {
