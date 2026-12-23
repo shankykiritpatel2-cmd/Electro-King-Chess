@@ -127,8 +127,17 @@ service cloud.firestore {
       }
 
       // Subcollection: users/{uid}/matches/{matchId}
+      // Immutable completed match ledger: source of truth preventing duplicate match stats/results
       match /matches/{matchId} {
-        allow read, write: if isOwner(userId);
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && request.resource.data.keys().hasAll(['matchId', 'opponent', 'result', 'mode', 'moves', 'timestamp'])
+          && request.resource.data.matchId == matchId
+          && request.resource.data.result in ['WIN', 'DEFEAT', 'DRAW']
+          && request.resource.data.moves is int
+          && request.resource.data.moves >= 0
+          && request.resource.data.timestamp is number;
+        allow update, delete: if false;
       }
 
       // Subcollection: users/{uid}/achievements/{achievementId}

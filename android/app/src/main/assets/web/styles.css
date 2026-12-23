@@ -972,6 +972,14 @@ body {
     }
 }
 
+.clean-action-btn.hidden {
+    display: none !important;
+}
+
+.board.board-locked .square {
+    cursor: default;
+}
+
 .clean-action-btn {
     flex: 1;
     min-width: 0;

@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=61">
+    <link rel="stylesheet" href="styles.css?v=62">
     <!-- PWA Manifest link -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
@@ -1457,12 +1457,11 @@
     <!-- WHAT'S NEW AFTER UPDATE MODAL (SHOWN ONCE PER VERSION) -->
     <div class="modal-overlay hidden" id="whats-new-modal" style="z-index: 9997;">
         <div class="modal-card" style="max-width:420px;">
-            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.13 ⚡</h2>
+            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.14 ⚡</h2>
             <p class="modal-sub" style="text-align:center;">Latest improvements &amp; fixes</p>
             <ul style="font-size:0.84rem; color:#e2e8f0; line-height:1.6; padding-left:18px; margin:10px 0 16px;">
-                <li><b>Online Friend Match Upgrade:</b> Isolated match sessions (no stale moves or captured pieces leaking between matches), transactional Draw Offers with expiration, 20-second disconnect reconnection grace period, and strict FIDE move validation on every sync.</li>
-                <li><b>Match Setup &amp; Layout Polish:</b> Equal-height setup columns across Pass &amp; Play and Online Friend, visible Start Battle action, cleaner bottom spacing across all tabs, and instant Daily Tactics puzzle transitions.</li>
-                <li><b>Live Mandatory Update Monitor:</b> Instant real-time Firestore listener enforces version updates immediately whenever minimum version changes.</li>
+                <li><b>Stale Room &amp; Disconnect Hardening:</b> Automatic expiration of stale/abandoned rooms, beacon unload tracking so ended rooms never auto-reconnect hours later, and immediate board lock when any match finishes or an opponent leaves.</li>
+                <li><b>Online Controls &amp; Cloud Match Ledger:</b> Hidden Undo control in Online Friend mode, atomic transaction-backed match history &amp; leaderboard synchronization for both players, and hardened FIDE pawn-capture guards.</li>
             </ul>
             <button type="button" class="start-btn" id="whats-new-close-btn" style="width:100%;">AWESOME! ⚡</button>
         </div>
@@ -1475,8 +1474,8 @@
             <h2 class="glow-text" id="mandatory-update-title">UPDATE REQUIRED</h2>
             <p class="modal-sub" id="mandatory-update-desc" style="margin-bottom: 12px;">A newer version of Electro King Chess is required to continue playing.</p>
             <div class="mandatory-version-box">
-                <div><span>Installed:</span> <strong id="mandatory-cur-ver">v2.0.13</strong></div>
-                <div><span>Required:</span> <strong id="mandatory-min-ver">v2.0.13</strong></div>
+                <div><span>Installed:</span> <strong id="mandatory-cur-ver">v2.0.14</strong></div>
+                <div><span>Required:</span> <strong id="mandatory-min-ver">v2.0.14</strong></div>
             </div>
             <button type="button" class="start-btn" id="mandatory-update-action-btn" style="width: 100%; margin-top: 14px;">UPDATE NOW ⚡</button>
             <a href="https://play.google.com/store/apps/details?id=com.electroking.chess" target="_blank" rel="noopener noreferrer" id="mandatory-play-link" class="mandatory-secondary-link">Open on Google Play</a>
@@ -1491,9 +1490,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
-    <script src="firebase-service.js?v=61"></script>
+    <script src="firebase-service.js?v=62"></script>
 
-    <script src="game.js?v=61"></script>
+    <script src="game.js?v=62"></script>
     <script>
         // Service Worker registration for PWA (skip & clean up on localhost dev servers)
         if ('serviceWorker' in navigator) {
