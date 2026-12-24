@@ -427,7 +427,7 @@ let mandatoryUpdateRequired = false;
 let mandatoryMinVersion = null;
 let mandatoryUpdateCheckPromise = null;
 let appConfigUnsubscribe = null;
-const APP_RELEASE_VERSION = '2.0.16';
+const APP_RELEASE_VERSION = '2.0.17';
 const ACTIVE_ONLINE_ROOM_STORAGE_KEY = 'electro_active_online_room';
 let mandatoryAndroidUpdateUrl = '';
 
@@ -826,10 +826,10 @@ function normalizeMatchResult(rawResult) {
     return { key: 'draw', label: 'DRAW', badgeClass: 'draw' };
 }
 
-function getMatchHistoryStorageKey() {
-    const authUid = (typeof getAuthoritativeUserUid === 'function' ? getAuthoritativeUserUid() : '') || (playerProfile && !playerProfile.isGuest ? playerProfile.firebaseUid : '');
-    if (authUid) {
-        return `electro_game_history_uid_${String(authUid).trim()}`;
+function getMatchHistoryStorageKey(explicitUid = '') {
+    const uid = explicitUid || (typeof getAuthoritativeUserUid === 'function' ? getAuthoritativeUserUid() : '') || (playerProfile && !playerProfile.isGuest ? playerProfile.firebaseUid : '');
+    if (uid) {
+        return `electro_game_history_uid_${String(uid).trim()}`;
     }
     if (playerProfile && !playerProfile.isGuest && playerProfile.userId) {
         return `electro_game_history_${playerProfile.userId.toLowerCase().trim()}`;
@@ -837,9 +837,9 @@ function getMatchHistoryStorageKey() {
     return 'electro_game_history_guest';
 }
 
-function recordMatchHistory(opponent, result, moves) {
+function recordMatchHistory(opponent, result, moves, explicitUid = '') {
     try {
-        const histKey = getMatchHistoryStorageKey();
+        const histKey = getMatchHistoryStorageKey(explicitUid);
         let historyList = JSON.parse(localStorage.getItem(histKey) || '[]');
         const today = new Date();
         const dateStr = today.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -900,11 +900,12 @@ function onMatchConcluded(result, opponentName, moveCount) {
         markOnlineSessionRecorded(currentMatchSessionId);
     }
     const norm = normalizeMatchResult(result);
+    const expectedUid = typeof getAuthoritativeUserUid === 'function' ? getAuthoritativeUserUid() : '';
     const modeSnapshot = gameMode;
     const diffSnapshot = difficulty;
     const roomSnapshot = onlineRoomCode || '';
     const matchIdToRecord = currentMatchSessionId || `${modeSnapshot}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-    const hasSignedInCloudMatchTx = !!(typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser && typeof fbRecordCompletedMatchTx === 'function' && typeof isFirebaseReady !== 'undefined' && isFirebaseReady);
+    const hasSignedInCloudMatchTx = !!(expectedUid && !playerProfile.isGuest && typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser && typeof fbRecordCompletedMatchTx === 'function' && typeof isFirebaseReady !== 'undefined' && isFirebaseReady);
     const onlinePtsDelta = (modeSnapshot === 'online') ? (norm.key === 'win' ? 25 : (norm.key === 'draw' ? 10 : 0)) : 0;
     const ratingDelta = norm.key === 'win' ? 16 : (norm.key === 'loss' ? -16 : 0);
 
@@ -925,7 +926,7 @@ function onMatchConcluded(result, opponentName, moveCount) {
             if (!playerProfile.botRecords[diffSnapshot]) playerProfile.botRecords[diffSnapshot] = { w: 0, l: 0, d: 0 };
             playerProfile.botRecords[diffSnapshot].w = (playerProfile.botRecords[diffSnapshot].w || 0) + 1;
         }
-        recordMatchHistory(opponentName, 'WIN', moveCount);
+        recordMatchHistory(opponentName, 'WIN', moveCount, expectedUid);
         audio.victory();
         triggerHaptic('victory');
     } else if (norm.key === 'loss') {
@@ -937,7 +938,7 @@ function onMatchConcluded(result, opponentName, moveCount) {
             if (!playerProfile.botRecords[diffSnapshot]) playerProfile.botRecords[diffSnapshot] = { w: 0, l: 0, d: 0 };
             playerProfile.botRecords[diffSnapshot].l = (playerProfile.botRecords[diffSnapshot].l || 0) + 1;
         }
-        recordMatchHistory(opponentName, 'DEFEAT', moveCount);
+        recordMatchHistory(opponentName, 'DEFEAT', moveCount, expectedUid);
         audio.defeat();
         triggerHaptic('check');
     } else {
@@ -948,7 +949,7 @@ function onMatchConcluded(result, opponentName, moveCount) {
             if (!playerProfile.botRecords[diffSnapshot]) playerProfile.botRecords[diffSnapshot] = { w: 0, l: 0, d: 0 };
             playerProfile.botRecords[diffSnapshot].d = (playerProfile.botRecords[diffSnapshot].d || 0) + 1;
         }
-        recordMatchHistory(opponentName, 'DRAW', moveCount);
+        recordMatchHistory(opponentName, 'DRAW', moveCount, expectedUid);
         triggerHaptic('move');
     }
     playerProfile.matches = playerProfile.wins + playerProfile.losses + playerProfile.draws;
@@ -972,6 +973,7 @@ function onMatchConcluded(result, opponentName, moveCount) {
             botDiff: modeSnapshot === 'ai' ? diffSnapshot : null,
             roomCode: roomSnapshot
         }).then((txRes) => {
+            if (getAuthoritativeUserUid() !== expectedUid || playerProfile.isGuest) return;
             if (txRes && txRes.ok && typeof txRes.wins === 'number') {
                 playerProfile.wins = txRes.wins;
                 playerProfile.losses = txRes.losses;
@@ -981,6 +983,7 @@ function onMatchConcluded(result, opponentName, moveCount) {
                 playerProfile.bestStreak = txRes.bestStreak;
                 playerProfile.rating = txRes.rating;
                 playerProfile.points = txRes.points;
+                if (typeof txRes.rankTimestamp === 'number') playerProfile.rankTimestamp = txRes.rankTimestamp;
                 if (txRes.botRecords) playerProfile.botRecords = normalizeBotRecords(txRes.botRecords);
                 saveProfile(true);
             }
@@ -1015,27 +1018,33 @@ const LOCAL_TRUSTED_BADGES = Object.freeze({
         symbol: '✓',
         title: 'Official Owner — Noct Website Studios',
         ariaLabel: 'Official Owner Account'
+    }),
+    '6zDnH5L9xNQgEXE519Fe2IHTWwl1': Object.freeze({
+        tier: 'verified',
+        shortLabel: 'VERIFIED',
+        symbol: '✓',
+        title: 'Officially Verified Electro King Account',
+        ariaLabel: 'Officially Verified Account'
+    }),
+    'Rc0iJm38czT7esNGacnFM0soqOC3': Object.freeze({
+        tier: 'verified',
+        shortLabel: 'VERIFIED',
+        symbol: '✓',
+        title: 'Officially Verified Electro King Account',
+        ariaLabel: 'Officially Verified Account'
     })
 });
 
-function resolveTrustedBadge(uid, emailVerifiedFlag = false) {
+function resolveTrustedBadge(uid, _emailVerifiedFlag = false) {
     if (typeof window !== 'undefined' && typeof window.getTrustedBadgeForUid === 'function') {
-        return window.getTrustedBadgeForUid(uid, emailVerifiedFlag);
+        return window.getTrustedBadgeForUid(uid, false);
     }
     if (typeof uid !== 'string' || !uid) return null;
     const clean = uid.trim();
     if (Object.prototype.hasOwnProperty.call(LOCAL_TRUSTED_BADGES, clean)) {
         return LOCAL_TRUSTED_BADGES[clean];
     }
-    const isAuthCurrent = (typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid === clean);
-    if (isAuthCurrent) {
-        return fbAuth.currentUser.emailVerified === true
-            ? { tier: 'verified', shortLabel: 'VERIFIED', symbol: '✓', title: 'Email Verified Account', ariaLabel: 'Email Verified Account' }
-            : null;
-    }
-    return emailVerifiedFlag === true
-        ? { tier: 'verified', shortLabel: 'VERIFIED', symbol: '✓', title: 'Email Verified Account', ariaLabel: 'Email Verified Account' }
-        : null;
+    return null;
 }
 
 function getAuthoritativeUserUid() {
@@ -1231,9 +1240,9 @@ const STOCKFISH_DIFFICULTY_PROFILES = Object.freeze({
         botName: 'Titan',
         ratingLabel: 'Advanced',
         icon: '♜',
-        skill: 12,
-        maxError: 20,
-        probability: 15,
+        skill: 20,
+        maxError: 0,
+        probability: 0,
         movetime: 850
     }),
     4: Object.freeze({
@@ -2152,12 +2161,28 @@ function checkDailyLoginStreak(cloudData = null) {
         playerProfile.lastLoginDate = today;
         playerProfile.loginStreak = streak;
         const bonus = 25 + Math.min(streak, 7) * 10;
+        const expectedUid = typeof getAuthoritativeUserUid === 'function' ? getAuthoritativeUserUid() : '';
+        if (!playerProfile.isGuest && expectedUid && typeof fbClaimDailyLoginStreakTx === 'function' && typeof isFirebaseReady !== 'undefined' && isFirebaseReady && !isResettingToGuest) {
+            const pSave = Promise.resolve(fbClaimDailyLoginStreakTx({ dateStr: today, streak, bonus })).then((res) => {
+                if (getAuthoritativeUserUid() !== expectedUid || playerProfile.isGuest) return res;
+                if (res && res.ok && res.awarded) {
+                    playerProfile.points = res.points;
+                    saveProfile(true);
+                    renderMainMenuUI();
+                    setTimeout(() => {
+                        showToast(`🔥 Daily Login Streak: Day ${streak}! +${bonus} pts`, 'success', 5000);
+                    }, 1200);
+                } else if (res && res.ok && res.alreadyClaimed && typeof res.points === 'number') {
+                    playerProfile.points = Math.max(Number(playerProfile.points) || 0, res.points);
+                    saveProfile(true);
+                }
+                return res;
+            }).catch(() => false);
+            if (typeof window !== 'undefined') window._ekDailyStreakSavePromise = pSave;
+            return;
+        }
         playerProfile.points = (playerProfile.points || 0) + bonus;
         saveProfile(true);
-        if (!playerProfile.isGuest && playerProfile.userId && typeof fbSaveProfile === 'function' && typeof isFirebaseReady !== 'undefined' && isFirebaseReady && !isResettingToGuest) {
-            const pSave = Promise.resolve(fbSaveProfile(playerProfile)).catch(() => false);
-            if (typeof window !== 'undefined') window._ekDailyStreakSavePromise = pSave;
-        }
         renderMainMenuUI();
         setTimeout(() => {
             showToast(`🔥 Daily Login Streak: Day ${streak}! +${bonus} pts`, 'success', 5000);
@@ -2328,7 +2353,8 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
     if (wasOnlineLocalMove) {
         onlineLastSyncedMoves = Math.max(onlineLastSyncedMoves, plyCount);
         isOnlineMoveInFlight = true;
-        Promise.resolve(fbSendOnlineMove(prevRoomCode, { from, to, promo: effectivePromo || null }, plyCount, prevSessionId, prevMySide, terminalStateForSync))
+        const postMoveFen = typeof boardToFen === 'function' ? boardToFen(board, turn) : '';
+        Promise.resolve(fbSendOnlineMove(prevRoomCode, { from, to, promo: effectivePromo || null }, plyCount, prevSessionId, prevMySide, terminalStateForSync, postMoveFen))
             .then(async (txRes) => {
                 if (!txRes || txRes.ok) return;
                 if (onlineRoomCode !== prevRoomCode || onlineSessionId !== prevSessionId) return;
@@ -2888,7 +2914,8 @@ function make2PlayerAIMove(skipDrawOfferCheck = false) {
         }
     }, sfConfig.movetime + 120);
 
-    // Hard deadline keeping total response strictly under 2s even on constrained devices
+    // Hard deadline keeping total response strictly under 2s on warm searches (with cold-start WASM buffer on first move)
+    const fallbackBudgetMs = !sfReady ? Math.max(2200, sfConfig.movetime + 900) : Math.min(1800, sfConfig.movetime + 450);
     sfFallbackTimer = setTimeout(() => {
         if (sfHandled || searchId !== sfSearchGen || isGameOver || isGamePaused || turn !== botSide) return;
         sfHandled = true;
@@ -2897,7 +2924,7 @@ function make2PlayerAIMove(skipDrawOfferCheck = false) {
         clearStockfishTimers();
         const tactical = computeTacticalFallbackMove(botSide, board, sfConfig.diff);
         if (tactical) execute2PlayerMove(tactical.from, tactical.to);
-    }, Math.min(1800, sfConfig.movetime + 450));
+    }, fallbackBudgetMs);
 
     sfPendingSearchGen = searchId;
     sfPendingCallback = (uciMove) => {
@@ -3218,11 +3245,16 @@ function handleAndroidBack() {
         showMandatoryUpdateModal(getInstalledPlatformVersion(), mandatoryMinVersion);
         return true;
     }
-    // If an overlay modal is active, close it (never close mandatory update modal)
-    const openModal = document.querySelector('.modal-overlay:not(.hidden):not(#mandatory-update-modal)');
+    // If an overlay modal is active, close only the topmost one (never close mandatory update modal)
+    const openModals = Array.from(document.querySelectorAll('.modal-overlay:not(.hidden):not(#mandatory-update-modal)'));
+    const openModal = openModals.length > 0 ? openModals[openModals.length - 1] : null;
     if (openModal) {
-        openModal.classList.add('hidden');
-        if (openModal.id === 'pause-modal') resumeGame();
+        if (openModal.id === 'auth-modal' && typeof window.dismissAuthModalSafely === 'function') {
+            window.dismissAuthModalSafely();
+        } else {
+            openModal.classList.add('hidden');
+            if (openModal.id === 'pause-modal') resumeGame();
+        }
         return true;
     }
     
@@ -4322,6 +4354,62 @@ let pzPracticePool = [...ALL_PUZZLES_DB];
 let pzPracticeIdx = 0;
 let lastPracticePuzzleId = null;
 
+function getPuzzleHintsList(pz) {
+    const rawHints = (pz && Array.isArray(pz.hints)) ? pz.hints.filter(Boolean) : [];
+    if (rawHints.length > 0) return rawHints;
+    return [
+        'Look for a tactical opportunity (checks, captures, or threats).',
+        'Consider forcing moves that attack the opponent\'s king or undefended pieces.',
+        'Trace every legal check and capture to find the winning sequence.'
+    ];
+}
+
+function renderPuzzleHintStepsUI(hintsArr, activeIdx = -1, shownIndices = []) {
+    const stepsEl = document.getElementById('puzzle-hint-steps');
+    if (!stepsEl) return;
+    if (!Array.isArray(hintsArr) || hintsArr.length === 0) {
+        stepsEl.innerHTML = '';
+        stepsEl.classList.add('hidden');
+        return;
+    }
+    const revealedSet = new Set(Array.isArray(shownIndices) ? shownIndices : []);
+    stepsEl.innerHTML = '';
+    hintsArr.forEach((_, idx) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'puzzle-hint-dot';
+        if (revealedSet.has(idx)) dot.classList.add('revealed');
+        if (idx === activeIdx) dot.classList.add('active');
+        dot.textContent = String(idx + 1);
+        dot.setAttribute('data-hint-step', String(idx + 1));
+        dot.setAttribute('aria-label', `Show Hint ${idx + 1} of ${hintsArr.length}`);
+        dot.setAttribute('aria-pressed', idx === activeIdx ? 'true' : 'false');
+        dot.addEventListener('click', () => {
+            revealPuzzleHintAt(hintsArr, idx);
+        });
+        stepsEl.appendChild(dot);
+    });
+    stepsEl.classList.remove('hidden');
+}
+
+function revealPuzzleHintAt(hintsArr, idx) {
+    if (!Array.isArray(hintsArr) || hintsArr.length === 0) return;
+    const normalizedIdx = ((idx % hintsArr.length) + hintsArr.length) % hintsArr.length;
+    const hintMsg = hintsArr[normalizedIdx];
+    pzHintLevel = (normalizedIdx + 1) % hintsArr.length;
+    if (!pzShownHintIndices.includes(normalizedIdx)) {
+        pzShownHintIndices.push(normalizedIdx);
+    }
+    renderPuzzleHintsStack(hintsArr, normalizedIdx, pzShownHintIndices);
+    const feedbackEl = document.getElementById('puzzle-feedback');
+    if (feedbackEl) {
+        feedbackEl.innerHTML = `<span style="color:var(--yellow);">💡 Hint ${normalizedIdx + 1}/${hintsArr.length}: ${hintMsg}</span>`;
+    }
+    if (typeof audio !== 'undefined' && audio && typeof audio.powerup === 'function') {
+        audio.powerup();
+    }
+}
+
 function clearPuzzleHintsUI() {
     pzHintLevel = 0;
     pzShownHintIndices = [];
@@ -4335,9 +4423,12 @@ function clearPuzzleHintsUI() {
             delete stackEl.dataset.activeHintIndex;
         }
     }
+    const pz = typeof getActivePuzzle === 'function' ? getActivePuzzle() : null;
+    renderPuzzleHintStepsUI(getPuzzleHintsList(pz), -1, []);
 }
 
 function renderPuzzleHintsStack(hintsArr, activeIdx, shownIndices) {
+    renderPuzzleHintStepsUI(hintsArr, activeIdx, shownIndices);
     const stackEl = document.getElementById('puzzle-hints-stack');
     if (!stackEl || !Array.isArray(hintsArr) || hintsArr.length === 0) return;
     stackEl.innerHTML = '';
@@ -5281,6 +5372,37 @@ function bindCheckbox(id, key, onChange) {
 
 let initialAuthHandled = false;
 let userOpenedAuthModalManually = false;
+let authSyncGeneration = 0;
+let fbPendingSignOutPromise = null;
+
+function dismissAuthModalSafely(options = {}) {
+    const authModalEl = document.getElementById('auth-modal');
+    userOpenedAuthModalManually = false;
+    if (authModalEl) authModalEl.classList.add('hidden');
+    setAuthSessionExpiredBanner('');
+    const signedInUid = typeof getAuthoritativeUserUid === 'function' ? getAuthoritativeUserUid() : '';
+    if (signedInUid && !playerProfile.isGuest) {
+        if (typeof syncNativeBannerAds === 'function') syncNativeBannerAds(currentTab);
+        return;
+    }
+    localStorage.setItem(GUEST_MODE_FLAG_KEY, '1');
+    localStorage.removeItem('electro_active_user_id');
+    localStorage.removeItem('electro_firebase_uid');
+    applyIsolatedGuestProfileToMemory();
+    if (typeof applyProfileAvatarUI === 'function') applyProfileAvatarUI();
+    const homeInput = document.getElementById('home-player-name');
+    if (homeInput) homeInput.value = '';
+    if (typeof renderMainMenuUI === 'function') renderMainMenuUI();
+    if (typeof renderSettingsUI === 'function') renderSettingsUI();
+    if (typeof updateProfileUI === 'function') updateProfileUI();
+    if (typeof refreshDailyPuzzlesUI === 'function') refreshDailyPuzzlesUI();
+    if (typeof renderLeaderboardUI === 'function') renderLeaderboardUI();
+    if (typeof syncNativeBannerAds === 'function') syncNativeBannerAds(currentTab);
+    if (!options.silent) {
+        showToast('⚡ Dismissed sign-in. Continuing as Guest (local device only).', 'info');
+    }
+}
+if (typeof window !== 'undefined') window.dismissAuthModalSafely = dismissAuthModalSafely;
 
 function setAuthSessionExpiredBanner(msg = '') {
     const banner = document.getElementById('auth-session-expired-banner');
@@ -6144,25 +6266,8 @@ function generateStockfishInfinitePuzzle(callback) {
         puzzleHintBtn.addEventListener('click', () => {
             const pz = getActivePuzzle();
             if (!pz) return;
-            const rawHints = Array.isArray(pz.hints) ? pz.hints.filter(Boolean) : [];
-            const defaultHints = [
-                'Look for a tactical opportunity (checks, captures, or threats).',
-                'Consider forcing moves that attack the opponent\'s king or undefended pieces.',
-                'Trace every legal check and capture to find the winning sequence.'
-            ];
-            const hintsArr = rawHints.length > 0 ? rawHints : defaultHints;
-            const idx = ((pzHintLevel % hintsArr.length) + hintsArr.length) % hintsArr.length;
-            const hintMsg = hintsArr[idx];
-            pzHintLevel = (idx + 1) % hintsArr.length;
-            if (!pzShownHintIndices.includes(idx)) {
-                pzShownHintIndices.push(idx);
-            }
-            renderPuzzleHintsStack(hintsArr, idx, pzShownHintIndices);
-            const feedbackEl = document.getElementById('puzzle-feedback');
-            if (feedbackEl) {
-                feedbackEl.innerHTML = `<span style="color:var(--yellow);">💡 Hint ${idx + 1}/${hintsArr.length}: ${hintMsg}</span>`;
-            }
-            audio.powerup();
+            const hintsArr = getPuzzleHintsList(pz);
+            revealPuzzleHintAt(hintsArr, pzHintLevel);
         });
     }
 
@@ -6215,30 +6320,7 @@ function generateStockfishInfinitePuzzle(callback) {
 
     if (authClose) {
         authClose.addEventListener('click', () => {
-            userOpenedAuthModalManually = false;
-            if (authModal) authModal.classList.add('hidden');
-            setAuthSessionExpiredBanner('');
-            const signedInUid = getAuthoritativeUserUid();
-            if (signedInUid && !playerProfile.isGuest) {
-                // Pressing X while signed in dismisses the modal without logging out or switching to Guest
-                syncNativeBannerAds(currentTab);
-                return;
-            }
-            // No authenticated Firebase session: explicitly activate clean isolated Guest Mode
-            localStorage.setItem(GUEST_MODE_FLAG_KEY, '1');
-            localStorage.removeItem('electro_active_user_id');
-            localStorage.removeItem('electro_firebase_uid');
-            applyIsolatedGuestProfileToMemory();
-            if (typeof applyProfileAvatarUI === 'function') applyProfileAvatarUI();
-            const homeInput = document.getElementById('home-player-name');
-            if (homeInput) homeInput.value = '';
-            renderMainMenuUI();
-            renderSettingsUI();
-            updateProfileUI();
-            refreshDailyPuzzlesUI();
-            if (typeof renderLeaderboardUI === 'function') renderLeaderboardUI();
-            syncNativeBannerAds(currentTab);
-            showToast('⚡ Dismissed sign-in. Continuing as Guest (local device only).', 'info');
+            dismissAuthModalSafely();
         });
     }
 
@@ -6635,6 +6717,8 @@ function generateStockfishInfinitePuzzle(callback) {
 
             try {
                 showToast('⚡ Creating Firebase account...', 'info');
+                if (fbPendingSignOutPromise) { try { await fbPendingSignOutPromise; } catch (e) {} }
+                authSyncGeneration++;
                 const fbRes = await fbRegisterWithEmail(email, pwd, sName, uid, getGuestProgressSnapshot());
                 const p = fbRes.profileData;
                 applyAuthenticatedAccount({
@@ -6691,6 +6775,8 @@ function generateStockfishInfinitePuzzle(callback) {
 
             try {
                 showToast('⚡ Signing in with Firebase...', 'info');
+                if (fbPendingSignOutPromise) { try { await fbPendingSignOutPromise; } catch (e) {} }
+                authSyncGeneration++;
                 const fbRes = ident.includes('@')
                     ? await fbLoginWithEmail(ident, pwd)
                     : await fbLoginWithUserId(ident, pwd);
@@ -6830,13 +6916,16 @@ function generateStockfishInfinitePuzzle(callback) {
 
     function resetToCleanGuestProfile(options = {}) {
         const keepGuestHistory = !!(options && options.preserveGuestHistory);
+        authSyncGeneration++;
         isResettingToGuest = true;
         try {
             if (onlineRoomCode || onlineUnsubscribe || gameMode === 'online') {
                 leaveAndClearOnlineRoom('left');
             }
             if (typeof fbSignOut === 'function') {
-                Promise.resolve(fbSignOut()).catch(() => {});
+                fbPendingSignOutPromise = Promise.resolve(fbSignOut())
+                    .catch(() => {})
+                    .finally(() => { fbPendingSignOutPromise = null; });
             }
             localStorage.removeItem('electro_active_user_id');
             localStorage.removeItem('electro_firebase_uid');
@@ -6966,6 +7055,7 @@ function generateStockfishInfinitePuzzle(callback) {
                     playerProfile.emailVerified = verified;
                     saveProfile();
                     renderSettingsUI();
+                    if (typeof renderLeaderboardUI === 'function') renderLeaderboardUI();
                     showToast(verified ? '✅ Email verified!' : '⏳ Still unverified — please click the link in your email inbox first.', verified ? 'success' : 'info', 4500);
                 }
             } catch (e) {
@@ -7276,6 +7366,13 @@ function generateStockfishInfinitePuzzle(callback) {
     }
     if (resetConfirmBtn && resetStatsModal) {
         resetConfirmBtn.addEventListener('click', () => {
+            const signedInUid = typeof getAuthoritativeUserUid === 'function' ? getAuthoritativeUserUid() : '';
+            if (!playerProfile.isGuest && signedInUid) {
+                resetStatsModal.classList.add('hidden');
+                showToast('🔒 Signed-in career statistics & points are protected on Cloud Firestore and cannot be wiped from client storage.', 'warning', 4500);
+                triggerHaptic('move');
+                return;
+            }
             playerProfile.points = 0;
             playerProfile.puzzles = 0;
             playerProfile.matches = 0;
@@ -7376,11 +7473,17 @@ function generateStockfishInfinitePuzzle(callback) {
         const activeTag = document.activeElement ? document.activeElement.tagName : '';
         if (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) return;
 
-        // Escape: close topmost dismissible modal or pause match
+        // Escape: close only the topmost dismissible modal cleanly, or pause match
         if (e.key === 'Escape') {
-            const openModals = document.querySelectorAll('.modal-overlay:not(.hidden):not(#mandatory-update-modal)');
+            const openModals = Array.from(document.querySelectorAll('.modal-overlay:not(.hidden):not(#mandatory-update-modal)'));
             if (openModals.length > 0) {
-                openModals.forEach(m => m.classList.add('hidden'));
+                const topModal = openModals[openModals.length - 1];
+                if (topModal.id === 'auth-modal' && typeof dismissAuthModalSafely === 'function') {
+                    dismissAuthModalSafely();
+                } else {
+                    topModal.classList.add('hidden');
+                    if (topModal.id === 'pause-modal' && typeof resumeGame === 'function') resumeGame();
+                }
                 e.preventDefault();
                 return;
             }
@@ -7595,20 +7698,6 @@ const ELECTRO_ACHIEVEMENTS = [
         check: (p) => (p.bestStreak || 0) >= 3 || (p.currentStreak || 0) >= 3
     },
     {
-        id: 'knight_slayer',
-        icon: '♜',
-        title: 'Club Victor',
-        desc: 'Defeat Rook (~1200 Elo)',
-        check: (p) => Boolean(p.botRecords && p.botRecords[2] && p.botRecords[2].w >= 1)
-    },
-    {
-        id: 'king_subdued',
-        icon: '👑',
-        title: 'Master Slayer',
-        desc: 'Defeat Magnus (~2200 Elo)',
-        check: (p) => Boolean(p.botRecords && p.botRecords[4] && p.botRecords[4].w >= 1)
-    },
-    {
         id: 'puzzle_master_3',
         icon: '👑',
         title: 'Tactics Maestro',
@@ -7735,13 +7824,24 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
         const key = p.uid ? `uid:${p.uid}` : `id:${(p.id || cleanName).toLowerCase()}`;
         if (seenKeys.has(key)) return;
         seenKeys.add(key);
+        const w = Math.max(0, Number(p.wins) || 0);
+        const l = Math.max(0, Number(p.losses) || 0);
+        const dr = Math.max(0, Number(p.draws) || 0);
+        const wr = (typeof p.winRate === 'number' && Number.isFinite(p.winRate))
+            ? Math.round(Math.max(0, Math.min(100, p.winRate)) * 10) / 10
+            : computeMatchWinRate({ wins: w, losses: l, draws: dr });
+        const rawRankTs = Number(p.rankTimestamp) || Number(p.joinedTimestamp) || 0;
         deduped.push({
             id: (p.id || '').toLowerCase(),
             uid: p.uid || '',
             name: cleanName,
             emailVerified: p.emailVerified === true,
             points: Number(p.points) || 0,
-            wins: Number(p.wins) || 0
+            wins: w,
+            losses: l,
+            draws: dr,
+            winRate: wr,
+            rankTimestamp: rawRankTs > 0 ? rawRankTs : Number.MAX_SAFE_INTEGER
         });
     });
     players = deduped;
@@ -7750,13 +7850,19 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
     const myId = (playerProfile.userId || '').toLowerCase();
     const isSignedInAccount = !!(myUid || myId) && playerProfile.name && playerProfile.name !== 'Guest Player';
     if (isSignedInAccount) {
+        const myWr = computeMatchWinRate(playerProfile);
+        const myRankTs = Number(playerProfile.rankTimestamp) || Number(playerProfile.joinedTimestamp) || Number.MAX_SAFE_INTEGER;
         const myEntry = {
             id: myId || myUid.toLowerCase(),
             uid: myUid || '',
             name: playerProfile.name || myId,
             emailVerified: isAuthoritativeEmailVerified(),
             points: Number(playerProfile.points) || 0,
-            wins: Number(playerProfile.wins) || 0
+            wins: Math.max(0, Number(playerProfile.wins) || 0),
+            losses: Math.max(0, Number(playerProfile.losses) || 0),
+            draws: Math.max(0, Number(playerProfile.draws) || 0),
+            winRate: myWr,
+            rankTimestamp: myRankTs
         };
         const idx = players.findIndex(p => (myUid && p.uid && p.uid === myUid) || (myId && p.id && p.id === myId));
         if (idx >= 0) {
@@ -7765,8 +7871,16 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
                 ...players[idx],
                 name: myEntry.name,
                 emailVerified: isSameAuthUid ? myEntry.emailVerified : players[idx].emailVerified,
-                points: isSameAuthUid ? myEntry.points : players[idx].points,
-                wins: isSameAuthUid ? myEntry.wins : players[idx].wins
+                points: isSameAuthUid ? Math.max(Number(players[idx].points) || 0, myEntry.points) : players[idx].points,
+                wins: isSameAuthUid ? Math.max(Number(players[idx].wins) || 0, myEntry.wins) : players[idx].wins,
+                losses: isSameAuthUid ? Math.max(Number(players[idx].losses) || 0, myEntry.losses) : players[idx].losses,
+                draws: isSameAuthUid ? Math.max(Number(players[idx].draws) || 0, myEntry.draws) : players[idx].draws,
+                winRate: isSameAuthUid ? computeMatchWinRate({
+                    wins: Math.max(Number(players[idx].wins) || 0, myEntry.wins),
+                    losses: Math.max(Number(players[idx].losses) || 0, myEntry.losses),
+                    draws: Math.max(Number(players[idx].draws) || 0, myEntry.draws)
+                }) : players[idx].winRate,
+                rankTimestamp: Math.min(players[idx].rankTimestamp || Number.MAX_SAFE_INTEGER, myRankTs)
             };
         } else {
             players.push(myEntry);
@@ -7774,16 +7888,35 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
     }
 
     const field = currentLeaderboardSort === 'wins' ? 'wins' : 'points';
-    players.sort((a, b) =>
-        ((b[field] || 0) - (a[field] || 0)) ||
-        ((b.points || 0) - (a.points || 0)) ||
-        ((b.wins || 0) - (a.wins || 0)) ||
-        String(a.name || '').localeCompare(String(b.name || ''))
-    );
+    players.sort((a, b) => {
+        const primaryDiff = (b[field] || 0) - (a[field] || 0);
+        if (primaryDiff !== 0) return primaryDiff;
+        const ptsDiff = (b.points || 0) - (a.points || 0);
+        if (ptsDiff !== 0) return ptsDiff;
+        const winsDiff = (b.wins || 0) - (a.wins || 0);
+        if (winsDiff !== 0) return winsDiff;
+        const wrDiff = Math.round((b.winRate || 0) * 10) - Math.round((a.winRate || 0) * 10);
+        if (wrDiff !== 0) return wrDiff;
+        const tsDiff = (a.rankTimestamp || Number.MAX_SAFE_INTEGER) - (b.rankTimestamp || Number.MAX_SAFE_INTEGER);
+        if (tsDiff !== 0) return tsDiff;
+        return String(a.name || '').localeCompare(String(b.name || ''));
+    });
 
-    const myRank = isSignedInAccount
-        ? (players.findIndex(p => (myUid && p.uid && p.uid === myUid) || (myId && p.id && p.id === myId)) + 1)
-        : 0;
+    // Standard competition ranking (e.g. #1, #2, #3, #3, #5) across full tie-breaker metrics
+    const areSameRankTier = (a, b) => (
+        (a.points || 0) === (b.points || 0) &&
+        (a.wins || 0) === (b.wins || 0) &&
+        Math.round((a.winRate || 0) * 10) === Math.round((b.winRate || 0) * 10) &&
+        (a.rankTimestamp || Number.MAX_SAFE_INTEGER) === (b.rankTimestamp || Number.MAX_SAFE_INTEGER)
+    );
+    players.forEach((p, idx) => {
+        p.rank = (idx > 0 && areSameRankTier(players[idx - 1], p)) ? players[idx - 1].rank : (idx + 1);
+    });
+
+    const myEntryRanked = isSignedInAccount
+        ? players.find(p => (myUid && p.uid && p.uid === myUid) || (myId && p.id && p.id === myId))
+        : null;
+    const myRank = myEntryRanked ? myEntryRanked.rank : 0;
     if (rankBadge) rankBadge.textContent = myRank > 0 ? `🏆 Rank #${myRank}` : '🏆 Unranked (Guest)';
 
     const medals = ['🥇', '🥈', '🥉'];
@@ -7812,6 +7945,8 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
             item.className = 'history-item';
             const isMe = isSignedInAccount && ((myUid && p.uid && p.uid === myUid) || (myId && p.id && p.id === myId));
             const valLabel = field === 'wins' ? `${p.wins || 0} wins` : `${p.points || 0} pts`;
+            const displayRank = p.rank || (idx + 1);
+            const rankPrefix = medals[displayRank - 1] || `#${displayRank}`;
 
             const left = document.createElement('div');
             left.className = 'history-item-left';
@@ -7819,7 +7954,7 @@ async function renderLeaderboardUI(sortBy = currentLeaderboardSort) {
             title.className = 'history-item-title';
             setElementNameWithBadge(
                 title,
-                `${medals[idx] || `#${idx + 1}`} ${p.name}`,
+                `${rankPrefix} ${p.name}`,
                 p.uid || '',
                 isMe ? ' (You)' : '',
                 p.emailVerified === true
@@ -8026,11 +8161,15 @@ function purgeLegacyData() {
         const deletedLegacyUid = 'UAhjXSsqfqYOVzs9YnzARQSex3y1';
         const activeId = (localStorage.getItem('electro_active_user_id') || '').toLowerCase();
         const activeUid = localStorage.getItem('electro_firebase_uid') || '';
+        localStorage.removeItem('electro_game_history');
+        localStorage.removeItem('electro_bot_records');
         if (activeId === 'viaan_patel' || activeId === 'crazyvoss5' || activeUid === deletedLegacyUid) {
             localStorage.removeItem('electro_active_user_id');
             localStorage.removeItem('electro_firebase_uid');
-            localStorage.removeItem('electro_game_history');
-            localStorage.removeItem('electro_bot_records');
+        }
+        if (Array.isArray(playerProfile.unlockedAchievements) && typeof ELECTRO_ACHIEVEMENTS !== 'undefined') {
+            const validAchIds = new Set(ELECTRO_ACHIEVEMENTS.map(a => a.id));
+            playerProfile.unlockedAchievements = playerProfile.unlockedAchievements.filter(id => validAchIds.has(id));
         }
         let list = getAccountsDB();
         if (Array.isArray(list)) {
@@ -8463,8 +8602,25 @@ window.onAdMobRewardEarned = async function(rewardType, amount) {
         return;
     }
     const pts = Math.max(0, Math.min(50, parseInt(amount, 10) || 50));
+    const expectedUid = typeof getAuthoritativeUserUid === 'function' ? getAuthoritativeUserUid() : '';
+    if (!playerProfile.isGuest && expectedUid && typeof fbClaimRewardedAdPointsTx === 'function' && typeof isFirebaseReady !== 'undefined' && isFirebaseReady) {
+        const rewardId = `ad_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+        const res = await fbClaimRewardedAdPointsTx({ rewardId, pointsAwarded: pts }).catch(() => null);
+        if (getAuthoritativeUserUid() !== expectedUid || playerProfile.isGuest) return;
+        if (res && res.ok && res.awarded) {
+            playerProfile.points = res.points;
+            saveProfile(true);
+            updateProfileUI();
+            showToast(`🎉 +${pts} Bonus Chess Points awarded!`, 'success');
+            if (typeof fbLogEvent === 'function') fbLogEvent('rewarded_ad_claim', { type: rewardType || 'points', amount: pts });
+            audio.victory();
+        } else {
+            showToast('⚠️ Could not verify rewarded ad credit on cloud right now.', 'warning');
+        }
+        return;
+    }
     playerProfile.points = (playerProfile.points || 0) + pts;
-    saveProfile();
+    saveProfile(true);
     updateProfileUI();
     showToast(`🎉 +${pts} Bonus Chess Points awarded!`, 'success');
     if (typeof fbLogEvent === 'function') fbLogEvent('rewarded_ad_claim', { type: rewardType || 'points', amount: pts });
@@ -8562,7 +8718,18 @@ window.addEventListener('DOMContentLoaded', () => {
 
     // Book-Style Intro (First Launch) & What's New (Once Per Update)
     // Immediate Mandatory Update Check (non-cached server fetch with retries + live Firestore listener)
-    enforceMandatoryUpdateCheck();
+    enforceMandatoryUpdateCheck().then((blocked) => {
+        try {
+            if (!blocked && typeof window !== 'undefined' && window.location && window.location.search && window.history && typeof window.history.replaceState === 'function') {
+                const urlParams = new URLSearchParams(window.location.search);
+                if (urlParams.has('update')) {
+                    urlParams.delete('update');
+                    const q = urlParams.toString();
+                    window.history.replaceState({}, document.title, window.location.pathname + (q ? '?' + q : '') + (window.location.hash || ''));
+                }
+            }
+        } catch (e) {}
+    }).catch(() => {});
     setTimeout(() => { if (typeof ensureMandatoryUpdateRealtimeListener === 'function') ensureMandatoryUpdateRealtimeListener(); }, 900);
     setTimeout(() => { if (typeof ensureMandatoryUpdateRealtimeListener === 'function') ensureMandatoryUpdateRealtimeListener(); }, 3000);
 
@@ -8570,6 +8737,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (typeof fbAttachAuthListener === 'function') {
         let lastSyncedAuthUid = '';
         fbAttachAuthListener(async (user) => {
+            const myAuthGen = ++authSyncGeneration;
             const isFirstAuthEvent = !initialAuthHandled;
             initialAuthHandled = true;
             if (!user) {
@@ -8578,6 +8746,10 @@ window.addEventListener('DOMContentLoaded', () => {
                 const wasRegisteredBefore = !!(prevUid || (!isFirstAuthEvent ? false : bootHadStoredRegisteredSession)) &&
                     !isResettingToGuest &&
                     localStorage.getItem(GUEST_MODE_FLAG_KEY) !== '1';
+                if (onlineRoomCode && !isResettingToGuest) {
+                    leaveAndClearOnlineRoom('left');
+                }
+                currentMatchSessionId = '';
                 localStorage.removeItem('electro_firebase_uid');
                 localStorage.removeItem('electro_active_user_id');
                 applyIsolatedGuestProfileToMemory();
@@ -8611,10 +8783,13 @@ window.addEventListener('DOMContentLoaded', () => {
                 const regWaitStart = Date.now();
                 while (typeof window !== 'undefined' && window._fbRegistrationInProgress && Date.now() - regWaitStart < 3500) {
                     await new Promise(r => setTimeout(r, 40));
+                    if (myAuthGen !== authSyncGeneration) return;
                 }
                 let cloudData = typeof fbLoadProfileFromCloud === 'function' ? await fbLoadProfileFromCloud(user.uid) : null;
+                if (myAuthGen !== authSyncGeneration) return;
                 if (!cloudData && !(typeof window !== 'undefined' && window._fbRegistrationInProgress) && typeof syncGoogleUserToFirestore === 'function') {
                     cloudData = await syncGoogleUserToFirestore(user, null);
+                    if (myAuthGen !== authSyncGeneration) return;
                 }
                 const dbForUid = typeof getAccountsDB === 'function' ? getAccountsDB() : [];
                 const localFallbackAcc = !cloudData
@@ -8667,9 +8842,11 @@ window.addEventListener('DOMContentLoaded', () => {
                         puzzles: serverPuzzles,
                         botRecords: cloudBots,
                         lastLoginDate: resolvedData.lastLoginDate || '',
-                        loginStreak: Number(resolvedData.loginStreak) || 0
+                        loginStreak: Number(resolvedData.loginStreak) || 0,
+                        rankTimestamp: Number(resolvedData.rankTimestamp) || Number(resolvedData.joinedTimestamp) || Date.now()
                     };
 
+                    if (myAuthGen !== authSyncGeneration) return;
                     if (typeof setActiveAccount === 'function') {
                         const db = typeof getAccountsDB === 'function' ? getAccountsDB() : [];
                         const idx = db.findIndex(a => (a.firebaseUid === user.uid) || (a.userId && syncedAcc.userId && a.userId.toLowerCase() === syncedAcc.userId.toLowerCase()));
@@ -8688,10 +8865,12 @@ window.addEventListener('DOMContentLoaded', () => {
                         syncNativeBannerAds(currentTab);
                     }
                     await syncDailyPuzzlesFromCloud();
+                    if (myAuthGen !== authSyncGeneration) return;
                     if (typeof fbLoadMatchHistory === 'function') {
                         try {
                             const cloudMatches = await fbLoadMatchHistory(user.uid, 20);
-                            const histKey = getMatchHistoryStorageKey();
+                            if (myAuthGen !== authSyncGeneration) return;
+                            const histKey = getMatchHistoryStorageKey(user.uid);
                             if (Array.isArray(cloudMatches) && cloudMatches.length > 0) {
                                 const existingLocal = JSON.parse(localStorage.getItem(histKey) || '[]');
                                 const seenIds = new Set();
@@ -8708,6 +8887,7 @@ window.addEventListener('DOMContentLoaded', () => {
                             }
                         } catch (matchSyncErr) {}
                     }
+                    if (myAuthGen !== authSyncGeneration) return;
                     if (cloudData) {
                         const needsCloudRepair = (
                             cloudData.emailVerified !== (user.emailVerified === true) ||
@@ -8717,6 +8897,7 @@ window.addEventListener('DOMContentLoaded', () => {
                         );
                         if (needsCloudRepair && typeof fbSaveProfile === 'function') {
                             await fbSaveProfile({ ...playerProfile, ...syncedAcc, name: syncedAcc.showName });
+                            if (myAuthGen !== authSyncGeneration) return;
                         }
                     }
                     checkDailyLoginStreak(resolvedData);
@@ -8729,9 +8910,14 @@ window.addEventListener('DOMContentLoaded', () => {
                 console.warn('Auth session leaderboard sync warning:', authSyncErr);
             }
         });
-        // Fallback guard if Firebase Auth listener neither fires nor resolves on offline/blocked startup
+        // Slow-network / offline guard: await Firebase Auth readiness before prompting login modal
         if (hasFirebaseRuntimeForBoot) {
-            setTimeout(() => {
+            (async () => {
+                if (typeof waitForFirebaseAuthReady === 'function') {
+                    await waitForFirebaseAuthReady(6000);
+                } else {
+                    await new Promise(r => setTimeout(r, 6000));
+                }
                 if (initialAuthHandled) return;
                 initialAuthHandled = true;
                 if (typeof getAuthoritativeUserUid === 'function' && getAuthoritativeUserUid()) return;
@@ -8740,7 +8926,7 @@ window.addEventListener('DOMContentLoaded', () => {
                     const hasAccounts = getAccountsDB().length > 0;
                     openAuthModal(hasAccounts ? 'login' : 'register');
                 }
-            }, 2500);
+            })();
         }
     }
 
@@ -9040,11 +9226,9 @@ window.addEventListener('DOMContentLoaded', () => {
                         status: data.status || 'waiting'
                     };
 
-                // Hide Copy Code panel for BOTH players as soon as opponent has joined (status becomes active or guestName exists)
-                if (data.status === 'active' || data.guestName) {
-                    if (copyBar) copyBar.classList.add('hidden');
-                    if (codeDisp) codeDisp.value = '';
-                }
+                    if (data.status === 'active' || data.guestName) {
+                        if (typeof hideOnlineCopyBar === 'function') hideOnlineCopyBar();
+                    }
 
                 const oppDisconnected = !!(data.status === 'active' && data.disconnectedSide && data.disconnectedSide !== onlineMySide && data.disconnectedAt);
                 if (liveOpp.name) {
@@ -9117,6 +9301,23 @@ window.addEventListener('DOMContentLoaded', () => {
                         onlineLastSyncedMoves = data.movesCount;
                         if (turn !== onlineMySide) {
                             execute2PlayerMove(data.lastMove.from, data.lastMove.to, data.lastMove.promo || null, true);
+                        }
+                    }
+                    // Self-heal board position if FEN drift is detected after sync
+                    if (data.status === 'active' && data.boardFen && Array.isArray(data.moves) && data.moves.length === history.length && typeof boardToFen === 'function') {
+                        const localFen = boardToFen(board, turn);
+                        const remoteBoardPart = String(data.boardFen).split(' ')[0];
+                        const localBoardPart = String(localFen).split(' ')[0];
+                        if (remoteBoardPart && localBoardPart !== remoteBoardPart) {
+                            init2PlayerBoard();
+                            for (let idx = 0; idx < data.moves.length; idx++) {
+                                const mv = data.moves[idx];
+                                if (mv && mv.from && mv.to) {
+                                    execute2PlayerMove(mv.from, mv.to, mv.promo || null, true);
+                                }
+                            }
+                            draw2PlayerBoard();
+                            updateHUD();
                         }
                     }
                 }

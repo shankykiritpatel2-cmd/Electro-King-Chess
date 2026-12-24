@@ -35,8 +35,16 @@ android/local.properties
 # Signing Keystores & Credentials
 *.jks
 *.keystore
+android/release.keystore
 keystore.properties
 android/keystore.properties
+*.p12
+*.pem
+*firebase-adminsdk*.json
+*service-account*.json
+serviceAccountKey.json
+.env
+.env.*
 
 # Android Profiling & Crash Dumps
 captures/

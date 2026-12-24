@@ -34,7 +34,8 @@ jobs:
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+            timeout-minutes: 10
+            uses: actions/deploy-pages@v4
 
       - name: Setup Node for release minVersion sync
         if: success()
@@ -46,4 +47,4 @@ jobs:
         if: success()
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node scripts/sync-min-version.js
+        run: node scripts/sync-min-version.js --platform web

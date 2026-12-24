@@ -58,37 +58,89 @@ function waitForFirebaseAuthReady(timeoutMs = 3500) {
  * Immutable Firebase Auth UID -> Official Identity Badge Allowlist
  * Never relies on displayName, userId, email strings in DOM, localStorage, or user-editable fields.
  */
+const OWNER_BADGE_INFO = Object.freeze({
+    tier: 'owner',
+    shortLabel: 'OWNER',
+    symbol: '✓',
+    title: 'Official Owner — Noct Website Studios',
+    ariaLabel: 'Official Owner Account'
+});
+
+const VERIFIED_BADGE_INFO = Object.freeze({
+    tier: 'verified',
+    shortLabel: 'VERIFIED',
+    symbol: '✓',
+    title: 'Officially Verified Electro King Account',
+    ariaLabel: 'Officially Verified Account'
+});
+
+const TRUSTED_OWNER_UIDS = new Set(['neWJG4bt6BfNKb6mvuseml222yJ2']);
+const TRUSTED_VERIFIED_UIDS = new Set([
+    '6zDnH5L9xNQgEXE519Fe2IHTWwl1', // Verified Account #1 (@crazyvoss5)
+    'Rc0iJm38czT7esNGacnFM0soqOC3'  // Verified Account #2 (MAVORA)
+]);
+
 const TRUSTED_IDENTITY_BADGES = Object.freeze({
-    'neWJG4bt6BfNKb6mvuseml222yJ2': Object.freeze({
-        tier: 'owner',
-        shortLabel: 'OWNER',
-        symbol: '✓',
-        title: 'Official Owner — Noct Website Studios',
-        ariaLabel: 'Official Owner Account'
-    })
+    'neWJG4bt6BfNKb6mvuseml222yJ2': OWNER_BADGE_INFO,
+    '6zDnH5L9xNQgEXE519Fe2IHTWwl1': VERIFIED_BADGE_INFO,
+    'Rc0iJm38czT7esNGacnFM0soqOC3': VERIFIED_BADGE_INFO
 });
 
 function getVerifiedBadgeInfo() {
-    return Object.freeze({
-        tier: 'verified',
-        shortLabel: 'VERIFIED',
-        symbol: '✓',
-        title: 'Email Verified Account',
-        ariaLabel: 'Email Verified Account'
-    });
+    return VERIFIED_BADGE_INFO;
 }
 
-function getTrustedBadgeForUid(uid, emailVerifiedFlag = false) {
+/**
+ * Resolve ONLY server-authorized OWNER or VERIFIED identity badges by Firebase UID.
+ * Ordinary Firebase / Google Sign-In email verification MUST NEVER grant a profile/leaderboard VERIFIED badge.
+ */
+function getTrustedBadgeForUid(uid, _emailVerifiedFlag = false) {
     if (typeof uid !== 'string' || !uid) return null;
     const cleanUid = uid.trim();
-    if (Object.prototype.hasOwnProperty.call(TRUSTED_IDENTITY_BADGES, cleanUid)) {
-        return TRUSTED_IDENTITY_BADGES[cleanUid];
+    if (TRUSTED_OWNER_UIDS.has(cleanUid)) {
+        return OWNER_BADGE_INFO;
     }
-    const isAuthCurrent = (typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid === cleanUid);
-    if (isAuthCurrent) {
-        return fbAuth.currentUser.emailVerified === true ? getVerifiedBadgeInfo() : null;
+    if (TRUSTED_VERIFIED_UIDS.has(cleanUid)) {
+        return VERIFIED_BADGE_INFO;
     }
-    return emailVerifiedFlag === true ? getVerifiedBadgeInfo() : null;
+    return null;
+}
+
+async function fbLoadVerifiedBadgesConfig() {
+    if (!isFirebaseReady || !fbDb) return null;
+    try {
+        const ref = fbDb.collection('appConfig').doc('verifiedBadges');
+        let doc;
+        try {
+            doc = await ref.get({ source: 'server' });
+        } catch (netErr) {
+            doc = await ref.get();
+        }
+        if (doc && doc.exists) {
+            const d = doc.data() || {};
+            if (Array.isArray(d.ownerUids) && d.ownerUids.length > 0) {
+                TRUSTED_OWNER_UIDS.clear();
+                d.ownerUids.forEach(u => { if (typeof u === 'string' && u.trim()) TRUSTED_OWNER_UIDS.add(u.trim()); });
+            }
+            if (Array.isArray(d.verifiedUids) && d.verifiedUids.length > 0) {
+                TRUSTED_VERIFIED_UIDS.clear();
+                d.verifiedUids.forEach(u => {
+                    const clean = typeof u === 'string' ? u.trim() : '';
+                    if (clean && !TRUSTED_OWNER_UIDS.has(clean)) TRUSTED_VERIFIED_UIDS.add(clean);
+                });
+            }
+            return {
+                ownerUids: Array.from(TRUSTED_OWNER_UIDS),
+                verifiedUids: Array.from(TRUSTED_VERIFIED_UIDS)
+            };
+        }
+    } catch (e) {}
+    return null;
+}
+
+if (typeof window !== 'undefined') {
+    window.getTrustedBadgeForUid = getTrustedBadgeForUid;
+    window.fbLoadVerifiedBadgesConfig = fbLoadVerifiedBadgesConfig;
 }
 
 if (typeof window !== 'undefined') {
@@ -174,6 +226,7 @@ function initFirebaseService() {
             }
 
             isFirebaseReady = true;
+            fbLoadVerifiedBadgesConfig().catch(() => {});
             if (fbAuth) {
                 try {
                     if (typeof fbAuth.setPersistence === 'function' && firebase.auth && firebase.auth.Auth && firebase.auth.Auth.Persistence && firebase.auth.Auth.Persistence.LOCAL) {
@@ -243,6 +296,8 @@ function buildNewProfileData(uid, baseInfo, _guestSnapshot = null) {
         wins: 0,
         losses: 0,
         draws: 0,
+        winRate: 0,
+        rankTimestamp: now.getTime(),
         currentStreak: 0,
         bestStreak: 0,
         puzzles: 0,
@@ -411,8 +466,14 @@ async function fbRefreshEmailVerification() {
     const verified = !!fbAuth.currentUser.emailVerified;
     if (verified && fbDb) {
         const uid = fbAuth.currentUser.uid;
-        await fbDb.collection('users').doc(uid).update({ emailVerified: true }).catch(() => {});
-        await fbDb.collection('leaderboard').doc(uid).update({ emailVerified: true }).catch(() => {});
+        try {
+            const batch = fbDb.batch();
+            batch.update(fbDb.collection('users').doc(uid), { emailVerified: true });
+            batch.update(fbDb.collection('leaderboard').doc(uid), { emailVerified: true });
+            await batch.commit();
+        } catch (e) {
+            await fbDb.collection('users').doc(uid).update({ emailVerified: true }).catch(() => {});
+        }
     }
     return verified;
 }
@@ -585,6 +646,15 @@ async function fbLoadProfileFromCloud(uid) {
     }
 }
 
+function computeLeaderboardWinRate(wins, losses, draws) {
+    const w = Math.max(0, Number(wins) || 0);
+    const l = Math.max(0, Number(losses) || 0);
+    const d = Math.max(0, Number(draws) || 0);
+    const total = w + l + d;
+    if (total <= 0) return 0;
+    return Math.round(Math.min(100, (w / total) * 1000)) / 10;
+}
+
 async function fbSyncLeaderboardEntry(uid, profile) {
     if (!isFirebaseReady || !fbDb || !uid || !profile) return false;
     const rawName = String(profile.showName || profile.name || '').trim();
@@ -596,6 +666,10 @@ async function fbSyncLeaderboardEntry(uid, profile) {
     if (!safeName) return false;
     const verifiedFlag = !!(fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid === uid && fbAuth.currentUser.emailVerified === true);
     try {
+        const w = Math.max(0, Number(profile.wins) || 0);
+        const l = Math.max(0, Number(profile.losses) || 0);
+        const d = Math.max(0, Number(profile.draws) || 0);
+        const rankTs = Number(profile.rankTimestamp) || Number(profile.joinedTimestamp) || Date.now();
         await fbDb.collection('leaderboard').doc(uid).set({
             uid: uid,
             userId: rawUserId,
@@ -603,8 +677,12 @@ async function fbSyncLeaderboardEntry(uid, profile) {
             avatar: profile.avatar || '👑',
             avatarUrl: profile.avatarUrl || '',
             emailVerified: verifiedFlag,
-            points: Number(profile.points) || 0,
-            wins: Number(profile.wins) || 0,
+            points: Math.max(0, Number(profile.points) || 0),
+            wins: w,
+            losses: l,
+            draws: d,
+            winRate: computeLeaderboardWinRate(w, l, d),
+            rankTimestamp: rankTs,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
         return true;
@@ -631,49 +709,101 @@ async function fbSaveProfile(profile) {
             console.warn('Blocked cloud profile write for mismatched UID:', profile.firebaseUid, '!=', uid);
             return false;
         }
-        const pts = Number(profile.points) || 0;
-        const w = Number(profile.wins) || 0;
-        const playSec = Number(profile.playTimeSeconds) || 0;
+        const playSec = Math.max(0, Number(profile.playTimeSeconds) || 0);
         const safeName = (rawName && rawName !== 'Guest Player') ? rawName : (profile.userId || 'Player');
         const verifiedFlag = !!(fbAuth.currentUser && fbAuth.currentUser.emailVerified === true);
-        const userPayload = {
+
+        const userRef = fbDb.collection('users').doc(uid);
+        const lbRef = fbDb.collection('leaderboard').doc(uid);
+        const metaPayload = {
             uid: uid,
             userId: profile.userId || '',
             showName: safeName,
             avatar: profile.avatar || '👑',
             avatarUrl: profile.avatarUrl || '',
             emailVerified: verifiedFlag,
-            points: pts,
-            matches: Number(profile.matches) || 0,
-            wins: w,
-            losses: Number(profile.losses) || 0,
-            draws: Number(profile.draws) || 0,
-            currentStreak: Number(profile.currentStreak) || 0,
-            bestStreak: Number(profile.bestStreak) || 0,
-            puzzles: Number(profile.puzzles) || 0,
             playTimeSeconds: playSec,
             botRecords: profile.botRecords || {},
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         };
-        if (profile.preferences !== undefined) userPayload.preferences = profile.preferences;
-        if (profile.consent !== undefined) userPayload.consent = profile.consent;
-        if (profile.lastLoginDate) userPayload.lastLoginDate = String(profile.lastLoginDate);
-        if (profile.loginStreak !== undefined) userPayload.loginStreak = Number(profile.loginStreak) || 0;
+        if (profile.preferences !== undefined) metaPayload.preferences = profile.preferences;
+        if (profile.consent !== undefined) metaPayload.consent = profile.consent;
 
-        await fbDb.collection('users').doc(uid).set(userPayload, { merge: true }).catch((e) => {
-            console.warn('users/{uid} save warning:', e);
-        });
-        await fbDb.collection('leaderboard').doc(uid).set({
-            uid: uid,
-            userId: profile.userId || '',
-            showName: safeName,
-            avatar: profile.avatar || '👑',
-            avatarUrl: profile.avatarUrl || '',
-            emailVerified: verifiedFlag,
-            points: pts,
-            wins: w,
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        }, { merge: true });
+        const runSync = async (tx) => {
+            const userSnap = await tx.get(userRef);
+            const nowTs = Date.now();
+            if (!userSnap.exists) {
+                const initData = {
+                    ...metaPayload,
+                    email: fbAuth.currentUser.email || '',
+                    joinedDate: profile.joinedDate || new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+                    joinedTimestamp: Number(profile.joinedTimestamp) || nowTs,
+                    rating: 1200,
+                    points: 0,
+                    matches: 0,
+                    wins: 0,
+                    losses: 0,
+                    draws: 0,
+                    winRate: 0,
+                    rankTimestamp: nowTs,
+                    currentStreak: 0,
+                    bestStreak: 0,
+                    puzzles: 0
+                };
+                tx.set(userRef, initData, { merge: true });
+                tx.set(lbRef, {
+                    uid: uid,
+                    userId: initData.userId,
+                    showName: safeName,
+                    avatar: initData.avatar,
+                    avatarUrl: initData.avatarUrl,
+                    emailVerified: verifiedFlag,
+                    points: 0,
+                    wins: 0,
+                    losses: 0,
+                    draws: 0,
+                    winRate: 0,
+                    rankTimestamp: nowTs,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+                return;
+            }
+            const prev = userSnap.data() || {};
+            const authPts = Math.max(0, Number(prev.points) || 0);
+            const authWins = Math.max(0, Number(prev.wins) || 0);
+            const authLosses = Math.max(0, Number(prev.losses) || 0);
+            const authDraws = Math.max(0, Number(prev.draws) || 0);
+            const authWinRate = computeLeaderboardWinRate(authWins, authLosses, authDraws);
+            const authRankTs = Number(prev.rankTimestamp) || Number(prev.joinedTimestamp) || nowTs;
+
+            // Only safe non-score metadata is written; scores remain protected by server rules & atomic transactions
+            tx.set(userRef, metaPayload, { merge: true });
+            tx.set(lbRef, {
+                uid: uid,
+                userId: prev.userId || profile.userId || '',
+                showName: safeName,
+                avatar: profile.avatar || prev.avatar || '👑',
+                avatarUrl: profile.avatarUrl !== undefined ? profile.avatarUrl : (prev.avatarUrl || ''),
+                emailVerified: verifiedFlag,
+                points: authPts,
+                wins: authWins,
+                losses: authLosses,
+                draws: authDraws,
+                winRate: authWinRate,
+                rankTimestamp: authRankTs,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+        };
+
+        if (typeof fbDb.runTransaction === 'function') {
+            await fbDb.runTransaction(runSync);
+        } else {
+            const snap = await userRef.get();
+            await runSync({
+                get: async () => snap,
+                set: (r, data, opts) => r.set(data, opts)
+            });
+        }
         return true;
     } catch (e) {
         console.warn('Cloud Firestore saveProfile error (saved locally):', e);
@@ -969,9 +1099,10 @@ async function fbGetOnlineRoom(code) {
     return (doc && doc.exists) ? doc.data() : null;
 }
 
-async function fbSendOnlineMove(code, moveObj, movesCount, sessionId = '', side = '', terminalState = null) {
+async function fbSendOnlineMove(code, moveObj, movesCount, sessionId = '', side = '', terminalState = null, boardFen = '') {
     if (!isFirebaseReady || !fbDb || !code) return { ok: false, reason: 'offline' };
     const ref = fbDb.collection('rooms').doc(String(code));
+    const callerUid = (fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid) ? fbAuth.currentUser.uid : '';
     if (typeof window !== 'undefined') window._lastOnlineRoomWriteTs = Date.now();
     const applyMove = async (tx) => {
         const snap = await tx.get(ref);
@@ -990,16 +1121,27 @@ async function fbSendOnlineMove(code, moveObj, movesCount, sessionId = '', side 
         if (prevMoves.length !== movesCount - 1) {
             return { ok: false, reason: 'out_of_order', expectedPly: prevMoves.length + 1 };
         }
+        const expectedSide = (prevMoves.length % 2 === 0) ? 'white' : 'black';
+        if (side && side !== expectedSide) {
+            return { ok: false, reason: 'not_your_turn', expectedSide };
+        }
+        const expectedSlotUid = expectedSide === 'white' ? (d.hostUid || '') : (d.guestUid || '');
+        if (expectedSlotUid && callerUid !== expectedSlotUid) {
+            return { ok: false, reason: 'unauthorized_turn' };
+        }
         prevMoves.push(moveObj);
         const nowTs = Date.now();
         const patch = {
             lastMove: moveObj,
             moves: prevMoves,
-            movesCount: Math.max(Number(d.movesCount) || 0, movesCount),
+            movesCount: prevMoves.length,
             disconnectedSide: null,
             disconnectedAt: 0,
             clientTs: nowTs
         };
+        if (boardFen) {
+            patch.boardFen = String(boardFen).slice(0, 120);
+        }
         if (side === 'white') patch.hostLastSeenTs = nowTs;
         else if (side === 'black') patch.guestLastSeenTs = nowTs;
         // Playing a move expires any pending draw offer from previous ply
@@ -1330,10 +1472,13 @@ async function fbRecordCompletedMatchTx({ matchId, opponent, result, mode, moves
             const nextLosses = prevLosses + (isLoss ? 1 : 0);
             const nextDraws = prevDraws + (isDraw ? 1 : 0);
             const nextMatches = nextWins + nextLosses + nextDraws;
+            const nextWinRate = computeLeaderboardWinRate(nextWins, nextLosses, nextDraws);
             const nextCurStreak = isWin ? (prevCurStreak + 1) : (isLoss ? 0 : prevCurStreak);
             const nextBestStreak = Math.max(prevBestStreak, nextCurStreak);
-            const nextPts = prevPts + Math.max(0, Math.min(100, Number(pointsAwarded) || 0));
+            const nextPts = prevPts + Math.max(0, Math.min(25, Number(pointsAwarded) || 0));
             const nextRating = Math.max(400, Math.min(3200, prevRating + Math.max(-40, Math.min(40, Number(ratingDelta) || 0))));
+            const nowTs = Number(timestamp) || Date.now();
+            const nextRankTs = (nextPts !== prevPts || nextWins !== prevWins) ? nowTs : (Number(prev.rankTimestamp) || Number(prev.joinedTimestamp) || nowTs);
 
             const nextBots = JSON.parse(JSON.stringify(prev.botRecords || { 1: {w:0,l:0,d:0}, 2: {w:0,l:0,d:0}, 3: {w:0,l:0,d:0}, 4: {w:0,l:0,d:0} }));
             if (botDiff && nextBots[botDiff]) {
@@ -1350,7 +1495,7 @@ async function fbRecordCompletedMatchTx({ matchId, opponent, result, mode, moves
                 mode: String(mode || 'Match'),
                 moves: Math.max(0, parseInt(moves, 10) || 0),
                 date: String(dateStr || ''),
-                timestamp: Number(timestamp) || Date.now()
+                timestamp: nowTs
             });
 
             if (userSnap.exists) {
@@ -1359,11 +1504,14 @@ async function fbRecordCompletedMatchTx({ matchId, opponent, result, mode, moves
                     losses: nextLosses,
                     draws: nextDraws,
                     matches: nextMatches,
+                    winRate: nextWinRate,
+                    rankTimestamp: nextRankTs,
                     currentStreak: nextCurStreak,
                     bestStreak: nextBestStreak,
                     rating: nextRating,
                     points: nextPts,
                     botRecords: nextBots,
+                    lastMatchRewardId: cleanMatchId,
                     emailVerified: verifiedFlag,
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
@@ -1371,27 +1519,25 @@ async function fbRecordCompletedMatchTx({ matchId, opponent, result, mode, moves
 
             const rawName = String(prev.showName || fbAuth.currentUser.displayName || prev.userId || '').trim();
             if (rawName && rawName !== 'Guest Player') {
+                const lbUpdate = {
+                    uid: uid,
+                    userId: prev.userId || '',
+                    showName: rawName,
+                    avatar: prev.avatar || '👑',
+                    avatarUrl: prev.avatarUrl || '',
+                    emailVerified: verifiedFlag,
+                    wins: nextWins,
+                    losses: nextLosses,
+                    draws: nextDraws,
+                    winRate: nextWinRate,
+                    rankTimestamp: nextRankTs,
+                    points: nextPts,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                };
                 if (lbSnap.exists) {
-                    tx.update(lbRef, {
-                        uid: uid,
-                        showName: rawName,
-                        emailVerified: verifiedFlag,
-                        wins: nextWins,
-                        points: nextPts,
-                        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                    });
+                    tx.update(lbRef, lbUpdate);
                 } else {
-                    tx.set(lbRef, {
-                        uid: uid,
-                        userId: prev.userId || '',
-                        showName: rawName,
-                        avatar: prev.avatar || '👑',
-                        avatarUrl: prev.avatarUrl || '',
-                        emailVerified: verifiedFlag,
-                        wins: nextWins,
-                        points: nextPts,
-                        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                    }, { merge: true });
+                    tx.set(lbRef, lbUpdate, { merge: true });
                 }
             }
 
@@ -1402,6 +1548,8 @@ async function fbRecordCompletedMatchTx({ matchId, opponent, result, mode, moves
                 losses: nextLosses,
                 draws: nextDraws,
                 matches: nextMatches,
+                winRate: nextWinRate,
+                rankTimestamp: nextRankTs,
                 currentStreak: nextCurStreak,
                 bestStreak: nextBestStreak,
                 rating: nextRating,
@@ -1520,6 +1668,12 @@ async function fbLoadLeaderboard(sortBy = 'points', maxResults = 50) {
             const cleanName = String(d.showName || d.userId || '').trim();
             if (!cleanName || cleanName === 'Guest Player') return;
             seenUids.add(uid);
+            const w = Math.max(0, Number(d.wins) || 0);
+            const l = Math.max(0, Number(d.losses) || 0);
+            const dr = Math.max(0, Number(d.draws) || 0);
+            const computedWr = (typeof d.winRate === 'number' && Number.isFinite(d.winRate))
+                ? Math.max(0, Math.min(100, d.winRate))
+                : computeLeaderboardWinRate(w, l, dr);
             rows.push({
                 id: (d.userId || uid).toLowerCase(),
                 uid: uid,
@@ -1528,7 +1682,11 @@ async function fbLoadLeaderboard(sortBy = 'points', maxResults = 50) {
                 avatarUrl: d.avatarUrl || '',
                 emailVerified: d.emailVerified === true,
                 points: Number(d.points) || 0,
-                wins: Number(d.wins) || 0
+                wins: w,
+                losses: l,
+                draws: dr,
+                winRate: computedWr,
+                rankTimestamp: Number(d.rankTimestamp) || 0
             });
         });
         return rows;
@@ -1721,6 +1879,10 @@ async function fbClaimDailyPuzzleRewardTx({ dateStr, puzzleId, slotIndex, points
             const prevPuzzles = Number(prevUser.puzzles) || 0;
             const nextPts = prevPts + safePoints;
             const nextPuzzles = prevPuzzles + 1;
+            const nowTs = Date.now();
+            const w = Math.max(0, Number(prevUser.wins) || 0);
+            const l = Math.max(0, Number(prevUser.losses) || 0);
+            const dr = Math.max(0, Number(prevUser.draws) || 0);
 
             // Update dailyPuzzles first so getAfter() in rewardedPuzzles rule validates bonusUnlocked
             tx.set(dailyRef, {
@@ -1747,16 +1909,35 @@ async function fbClaimDailyPuzzleRewardTx({ dateStr, puzzleId, slotIndex, points
                     points: nextPts,
                     puzzles: nextPuzzles,
                     lastPuzzleRewardId: rewardKey,
+                    rankTimestamp: nowTs,
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
             }
 
+            const rawLbName = String(prevUser.showName || fbAuth.currentUser.displayName || prevUser.userId || '').trim();
             if (lbSnap.exists) {
                 tx.update(lbRef, {
                     uid: uid,
                     points: nextPts,
+                    rankTimestamp: nowTs,
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
+            } else if (userSnap.exists && rawLbName && rawLbName !== 'Guest Player') {
+                tx.set(lbRef, {
+                    uid: uid,
+                    userId: prevUser.userId || '',
+                    showName: rawLbName,
+                    avatar: prevUser.avatar || '👑',
+                    avatarUrl: prevUser.avatarUrl || '',
+                    emailVerified: fbAuth.currentUser.emailVerified === true,
+                    wins: w,
+                    losses: l,
+                    draws: dr,
+                    winRate: computeLeaderboardWinRate(w, l, dr),
+                    rankTimestamp: nowTs,
+                    points: nextPts,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
             }
 
             return { ok: true, awarded: true, pointsAwarded: safePoints, totalPoints: nextPts, puzzlesSolved: nextPuzzles, rewardId: rewardKey };
@@ -1764,6 +1945,119 @@ async function fbClaimDailyPuzzleRewardTx({ dateStr, puzzleId, slotIndex, points
     } catch (e) {
         console.warn('fbClaimDailyPuzzleRewardTx rejected/failed:', e);
         return { ok: false, awarded: false, reason: e.code || e.message || 'tx_failed', pointsAwarded: 0 };
+    }
+}
+
+async function fbClaimDailyLoginStreakTx({ dateStr, streak, bonus }) {
+    if (!isFirebaseReady || !fbDb || !fbAuth || !fbAuth.currentUser) {
+        return { ok: false, offline: true };
+    }
+    const uid = fbAuth.currentUser.uid;
+    const cleanDate = String(dateStr || '').trim();
+    const safeStreak = Math.max(1, parseInt(streak, 10) || 1);
+    const safeBonus = Math.max(25, Math.min(95, parseInt(bonus, 10) || 35));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+        return { ok: false, awarded: false, reason: 'invalid_date' };
+    }
+    const userRef = fbDb.collection('users').doc(uid);
+    const lbRef = fbDb.collection('leaderboard').doc(uid);
+    const loginRef = userRef.collection('dailyLogins').doc(cleanDate);
+    try {
+        return await fbDb.runTransaction(async (tx) => {
+            const [userSnap, loginSnap, lbSnap] = await Promise.all([
+                tx.get(userRef),
+                tx.get(loginRef),
+                tx.get(lbRef)
+            ]);
+            if (loginSnap.exists) {
+                const uData = userSnap.exists ? (userSnap.data() || {}) : {};
+                return { ok: true, awarded: false, alreadyClaimed: true, points: Number(uData.points) || 0 };
+            }
+            const prev = userSnap.exists ? (userSnap.data() || {}) : {};
+            const nextPts = Math.max(0, Number(prev.points) || 0) + safeBonus;
+            const nowTs = Date.now();
+            tx.set(loginRef, {
+                dateStr: cleanDate,
+                streak: safeStreak,
+                bonus: safeBonus,
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            if (userSnap.exists) {
+                tx.update(userRef, {
+                    points: nextPts,
+                    lastLoginDate: cleanDate,
+                    loginStreak: safeStreak,
+                    rankTimestamp: nowTs,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+            }
+            if (lbSnap.exists) {
+                tx.update(lbRef, {
+                    uid: uid,
+                    points: nextPts,
+                    rankTimestamp: nowTs,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+            }
+            return { ok: true, awarded: true, points: nextPts, bonus: safeBonus, streak: safeStreak };
+        });
+    } catch (e) {
+        console.warn('fbClaimDailyLoginStreakTx warning:', e);
+        return { ok: false, awarded: false, reason: e.code || e.message || 'tx_failed' };
+    }
+}
+
+async function fbClaimRewardedAdPointsTx({ rewardId, pointsAwarded }) {
+    if (!isFirebaseReady || !fbDb || !fbAuth || !fbAuth.currentUser) {
+        return { ok: false, offline: true };
+    }
+    const uid = fbAuth.currentUser.uid;
+    const cleanId = String(rewardId || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+    const safePts = Math.max(1, Math.min(50, parseInt(pointsAwarded, 10) || 50));
+    if (!cleanId) return { ok: false, awarded: false, reason: 'invalid_reward_id' };
+    const userRef = fbDb.collection('users').doc(uid);
+    const lbRef = fbDb.collection('leaderboard').doc(uid);
+    const adRef = userRef.collection('rewardedAds').doc(cleanId);
+    try {
+        return await fbDb.runTransaction(async (tx) => {
+            const [userSnap, adSnap, lbSnap] = await Promise.all([
+                tx.get(userRef),
+                tx.get(adRef),
+                tx.get(lbRef)
+            ]);
+            if (adSnap.exists) {
+                const uData = userSnap.exists ? (userSnap.data() || {}) : {};
+                return { ok: true, awarded: false, alreadyClaimed: true, points: Number(uData.points) || 0 };
+            }
+            const prev = userSnap.exists ? (userSnap.data() || {}) : {};
+            const nextPts = Math.max(0, Number(prev.points) || 0) + safePts;
+            const nowTs = Date.now();
+            tx.set(adRef, {
+                rewardId: cleanId,
+                pointsAwarded: safePts,
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            if (userSnap.exists) {
+                tx.update(userRef, {
+                    points: nextPts,
+                    lastAdRewardId: cleanId,
+                    rankTimestamp: nowTs,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+            }
+            if (lbSnap.exists) {
+                tx.update(lbRef, {
+                    uid: uid,
+                    points: nextPts,
+                    rankTimestamp: nowTs,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+            }
+            return { ok: true, awarded: true, points: nextPts, pointsAwarded: safePts };
+        });
+    } catch (e) {
+        console.warn('fbClaimRewardedAdPointsTx warning:', e);
+        return { ok: false, awarded: false, reason: e.code || e.message || 'tx_failed' };
     }
 }
 
