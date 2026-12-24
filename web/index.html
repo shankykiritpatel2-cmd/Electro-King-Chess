@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=63">
+    <link rel="stylesheet" href="styles.css?v=64">
     <!-- PWA Manifest link -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
@@ -484,6 +484,7 @@
                             <button id="puzzle-next-btn" class="primary-btn btn-sm">Next ➡️</button>
                         </div>
                         <div class="puzzle-status-feedback" id="puzzle-feedback"></div>
+                        <div class="puzzle-hints-stack hidden" id="puzzle-hints-stack" aria-live="polite" aria-label="Puzzle hints"></div>
 
                         <!-- OPTIONAL BONUS PUZZLE UNLOCK VIA REWARDED AD (AFTER 5 FREE DAILY PUZZLES) -->
                         <div class="settings-card" id="puzzle-unlock-extra-card" style="margin-top: 12px; border: 1px solid var(--primary); background: #050505;">
@@ -1007,6 +1008,9 @@
                 <h2 class="glow-text" style="font-size:1.35rem; margin-bottom:4px;">ELECTRO KING ACCOUNT 👑⚡</h2>
                 <p class="modal-sub" style="margin-bottom:0;">Register or login to sync your chess profile across devices</p>
             </div>
+            <div class="auth-session-expired-banner hidden" id="auth-session-expired-banner" role="alert">
+                ⚠️ Your previous signed-in session expired or signed out. Please log in again to continue syncing your stats &amp; match history.
+            </div>
 
             <!-- AUTH NAVIGATION TABS -->
             <div class="auth-tabs-row">
@@ -1459,11 +1463,11 @@
     <!-- WHAT'S NEW AFTER UPDATE MODAL (SHOWN ONCE PER VERSION) -->
     <div class="modal-overlay hidden" id="whats-new-modal" style="z-index: 9997;">
         <div class="modal-card" style="max-width:420px;">
-            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.15 ⚡</h2>
+            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.16 ⚡</h2>
             <p class="modal-sub" style="text-align:center;">Latest improvements &amp; fixes</p>
             <ul style="font-size:0.84rem; color:#e2e8f0; line-height:1.6; padding-left:18px; margin:10px 0 16px;">
-                <li><b>Platform-Separated Update System:</b> Independent Web vs Android minimum-version checks, reliable Web cache-busting reloads, and native Play Store routing without 404 redirects.</li>
-                <li><b>Hardened Online Friend Multiplayer:</b> Server-fresh room validation, transaction-safe stale/grace expiry, failed-move recovery &amp; resync, Android resume unpause fix, and atomic stats sync.</li>
+                <li><b>Persistent Account Sessions &amp; Guest Isolation:</b> Seamless Firebase session restoration across reloads and restarts, safe modal dismissal, and strict UID-bound match history separation from Guest Mode.</li>
+                <li><b>Tactics Vertical Hint Stack &amp; Rotation:</b> Dedicated zero-overlap vertical hint notifications with full circular rotation across Hints 1, 2, and 3 on every puzzle.</li>
             </ul>
             <button type="button" class="start-btn" id="whats-new-close-btn" style="width:100%;">AWESOME! ⚡</button>
         </div>
@@ -1476,8 +1480,8 @@
             <h2 class="glow-text" id="mandatory-update-title">UPDATE REQUIRED</h2>
             <p class="modal-sub" id="mandatory-update-desc" style="margin-bottom: 12px;">A newer version of Electro King Chess is required to continue playing.</p>
             <div class="mandatory-version-box">
-                <div><span>Installed:</span> <strong id="mandatory-cur-ver">v2.0.15</strong></div>
-                <div><span>Required:</span> <strong id="mandatory-min-ver">v2.0.15</strong></div>
+                <div><span>Installed:</span> <strong id="mandatory-cur-ver">v2.0.16</strong></div>
+                <div><span>Required:</span> <strong id="mandatory-min-ver">v2.0.16</strong></div>
             </div>
             <button type="button" class="start-btn" id="mandatory-update-action-btn" style="width: 100%; margin-top: 14px;">UPDATE NOW ⚡</button>
             <a href="https://play.google.com/store/apps/details?id=com.electroking.chess" target="_blank" rel="noopener noreferrer" id="mandatory-play-link" class="mandatory-secondary-link hidden">Open on Google Play</a>
@@ -1492,9 +1496,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
-    <script src="firebase-service.js?v=63"></script>
+    <script src="firebase-service.js?v=64"></script>
 
-    <script src="game.js?v=63"></script>
+    <script src="game.js?v=64"></script>
     <script>
         // Service Worker registration for PWA (skip & clean up on localhost dev servers)
         if ('serviceWorker' in navigator) {

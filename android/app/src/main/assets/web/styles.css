@@ -1061,8 +1061,9 @@ body {
     flex: 1;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: flex-start;
     align-items: center;
+    gap: 6px;
     width: 100%;
 }
 
@@ -1150,7 +1151,7 @@ body {
     display: flex;
     justify-content: center;
     align-items: center;
-    flex: 1;
+    flex: 0 0 auto;
     max-height: calc(100dvh - 300px);
 }
 
@@ -1178,6 +1179,70 @@ body {
     margin-top: 4px;
     text-align: center;
     color: #cbd5e1;
+}
+
+/* Dedicated Vertical Hint Stack (Never overlaps board, feedback, buttons, Bonus Card, or bottom nav) */
+.puzzle-hints-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
+    margin: 6px 0 4px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+
+.puzzle-hint-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    background: rgba(15, 23, 42, 0.94);
+    border: 1px solid rgba(250, 204, 21, 0.42);
+    border-left: 3px solid #facc15;
+    border-radius: 10px;
+    padding: 9px 12px;
+    color: #f8fafc;
+    font-size: 0.78rem;
+    line-height: 1.42;
+    text-align: left;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    animation: toast-in 0.2s ease;
+    word-break: break-word;
+    flex-shrink: 0;
+}
+
+.puzzle-hint-card.active-hint {
+    border-color: var(--primary);
+    border-left-color: var(--primary-light);
+    background: rgba(12, 32, 48, 0.96);
+    box-shadow: 0 0 12px var(--primary-glow);
+}
+
+.puzzle-hint-badge {
+    flex-shrink: 0;
+    font-size: 0.68rem;
+    font-weight: 800;
+    color: #06101f;
+    background: #facc15;
+    border-radius: 6px;
+    padding: 2px 7px;
+    margin-top: 1px;
+    white-space: nowrap;
+}
+
+.puzzle-hint-card.active-hint .puzzle-hint-badge {
+    background: var(--primary-light);
+}
+
+.puzzle-hint-text {
+    flex: 1;
+    min-width: 0;
+    color: #e2e8f0;
+    font-weight: 600;
 }
 
 .scrollable-screen-content {
@@ -4035,6 +4100,25 @@ body,
     align-items: center;
     max-width: 100%;
     min-width: 0;
+}
+
+.menu-userid-badge.is-guest {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fbbf24;
+}
+
+.auth-session-expired-banner {
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    color: #fde68a;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.4;
+    margin-bottom: 12px;
+    text-align: left;
 }
 
 /* Background Music Volume Control */

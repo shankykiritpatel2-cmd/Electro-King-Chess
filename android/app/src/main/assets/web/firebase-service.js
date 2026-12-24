@@ -24,6 +24,35 @@ let fbAnalytics = null;
 let isFirebaseReady = false;
 let fbAuthStateCallback = null;
 let fbAuthUnsubscribe = null;
+let fbAuthResolved = false;
+let fbLastResolvedAuthUser = undefined;
+let fbAuthInitResolvers = [];
+
+function isFirebaseAuthResolved() {
+    return fbAuthResolved;
+}
+
+function waitForFirebaseAuthReady(timeoutMs = 3500) {
+    if (fbAuthResolved) {
+        return Promise.resolve(fbLastResolvedAuthUser !== undefined ? fbLastResolvedAuthUser : (fbAuth ? fbAuth.currentUser : null));
+    }
+    if (!isFirebaseReady || !fbAuth) {
+        return Promise.resolve(null);
+    }
+    return new Promise((resolve) => {
+        let settled = false;
+        const finish = (u) => {
+            if (settled) return;
+            settled = true;
+            resolve(u || null);
+        };
+        fbAuthInitResolvers.push(finish);
+        setTimeout(() => {
+            fbAuthInitResolvers = fbAuthInitResolvers.filter(fn => fn !== finish);
+            finish(fbAuth ? fbAuth.currentUser : null);
+        }, Math.max(200, Number(timeoutMs) || 3500));
+    });
+}
 
 /**
  * Immutable Firebase Auth UID -> Official Identity Badge Allowlist
@@ -145,6 +174,13 @@ function initFirebaseService() {
             }
 
             isFirebaseReady = true;
+            if (fbAuth) {
+                try {
+                    if (typeof fbAuth.setPersistence === 'function' && firebase.auth && firebase.auth.Auth && firebase.auth.Auth.Persistence && firebase.auth.Auth.Persistence.LOCAL) {
+                        fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+                    }
+                } catch (e) {}
+            }
             if (fbAuth && !fbAuthUnsubscribe) {
                 const syncAuthIdToken = (user) => {
                     if (user && typeof user.getIdToken === 'function') {
@@ -156,7 +192,13 @@ function initFirebaseService() {
                     }
                 };
                 fbAuthUnsubscribe = fbAuth.onAuthStateChanged((user) => {
+                    fbAuthResolved = true;
+                    fbLastResolvedAuthUser = user || null;
                     syncAuthIdToken(user);
+                    while (fbAuthInitResolvers.length > 0) {
+                        const res = fbAuthInitResolvers.shift();
+                        try { res(fbLastResolvedAuthUser); } catch (e) {}
+                    }
                     if (typeof fbAuthStateCallback === 'function') {
                         fbAuthStateCallback(user);
                     }
@@ -177,34 +219,34 @@ function initFirebaseService() {
 }
 
 /**
- * Merges guest stats/progress into a newly created profile so guest progress is preserved.
+ * Creates clean initial cloud profile data for a newly registered account.
+ * Never auto-merges local Guest stats, points, rating, or match history into a registered account.
  */
-function buildNewProfileData(uid, baseInfo, guestSnapshot = null) {
+function buildNewProfileData(uid, baseInfo, _guestSnapshot = null) {
     const now = new Date();
     const joinedStr = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-    const g = guestSnapshot || {};
     return {
         uid: uid,
         userId: baseInfo.userId,
-        showName: baseInfo.showName || g.name || 'Electro Player',
+        showName: baseInfo.showName || 'Electro Player',
         email: baseInfo.email || '',
         emailVerified: !!baseInfo.emailVerified,
         phone: baseInfo.phone || '',
         phoneVerified: !!baseInfo.phoneVerified,
         joinedDate: joinedStr,
         joinedTimestamp: now.getTime(),
-        avatar: g.avatar || '👑',
-        avatarUrl: baseInfo.avatarUrl || g.avatarUrl || '',
-        rating: g.rating && g.rating !== 1200 ? g.rating : 1200,
-        points: g.points || 0,
-        matches: g.matches || 0,
-        wins: g.wins || 0,
-        losses: g.losses || 0,
-        draws: g.draws || 0,
-        currentStreak: g.currentStreak || 0,
-        bestStreak: g.bestStreak || 0,
-        puzzles: g.puzzles || 0,
-        botRecords: g.botRecords || { "1": { w: 0, l: 0, d: 0 }, "2": { w: 0, l: 0, d: 0 }, "3": { w: 0, l: 0, d: 0 }, "4": { w: 0, l: 0, d: 0 } },
+        avatar: '👑',
+        avatarUrl: baseInfo.avatarUrl || '',
+        rating: 1200,
+        points: 0,
+        matches: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        currentStreak: 0,
+        bestStreak: 0,
+        puzzles: 0,
+        botRecords: { "1": { w: 0, l: 0, d: 0 }, "2": { w: 0, l: 0, d: 0 }, "3": { w: 0, l: 0, d: 0 }, "4": { w: 0, l: 0, d: 0 } },
         preferences: baseInfo.preferences || { theme: 'cyber', sound: true, vibration: true, coords: true, evalBar: true },
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     };
@@ -509,10 +551,18 @@ function fbAttachAuthListener(callback) {
     if (isFirebaseReady && fbAuth) {
         if (!fbAuthUnsubscribe) {
             fbAuthUnsubscribe = fbAuth.onAuthStateChanged((user) => {
+                fbAuthResolved = true;
+                fbLastResolvedAuthUser = user || null;
+                while (fbAuthInitResolvers.length > 0) {
+                    const res = fbAuthInitResolvers.shift();
+                    try { res(fbLastResolvedAuthUser); } catch (e) {}
+                }
                 if (typeof fbAuthStateCallback === 'function') {
                     fbAuthStateCallback(user);
                 }
             });
+        } else if (fbAuthResolved && typeof callback === 'function') {
+            callback(fbLastResolvedAuthUser !== undefined ? fbLastResolvedAuthUser : fbAuth.currentUser);
         } else if (fbAuth.currentUser && typeof callback === 'function') {
             callback(fbAuth.currentUser);
         }
@@ -568,12 +618,19 @@ async function fbSaveProfile(profile) {
     if (!isFirebaseReady || !fbDb || !fbAuth || !fbAuth.currentUser || !profile) {
         return false;
     }
+    if (profile.isGuest === true) {
+        return false;
+    }
     const rawName = String(profile.name || profile.showName || '').trim();
     if (!profile.userId && (!rawName || rawName === 'Guest Player')) {
         return false;
     }
     try {
         const uid = fbAuth.currentUser.uid;
+        if (profile.firebaseUid && profile.firebaseUid !== uid) {
+            console.warn('Blocked cloud profile write for mismatched UID:', profile.firebaseUid, '!=', uid);
+            return false;
+        }
         const pts = Number(profile.points) || 0;
         const w = Number(profile.wins) || 0;
         const playSec = Number(profile.playTimeSeconds) || 0;
@@ -600,6 +657,8 @@ async function fbSaveProfile(profile) {
         };
         if (profile.preferences !== undefined) userPayload.preferences = profile.preferences;
         if (profile.consent !== undefined) userPayload.consent = profile.consent;
+        if (profile.lastLoginDate) userPayload.lastLoginDate = String(profile.lastLoginDate);
+        if (profile.loginStreak !== undefined) userPayload.loginStreak = Number(profile.loginStreak) || 0;
 
         await fbDb.collection('users').doc(uid).set(userPayload, { merge: true }).catch((e) => {
             console.warn('users/{uid} save warning:', e);

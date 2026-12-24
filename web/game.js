@@ -427,7 +427,7 @@ let mandatoryUpdateRequired = false;
 let mandatoryMinVersion = null;
 let mandatoryUpdateCheckPromise = null;
 let appConfigUnsubscribe = null;
-const APP_RELEASE_VERSION = '2.0.15';
+const APP_RELEASE_VERSION = '2.0.16';
 const ACTIVE_ONLINE_ROOM_STORAGE_KEY = 'electro_active_online_room';
 let mandatoryAndroidUpdateUrl = '';
 
@@ -649,27 +649,108 @@ async function enforceMandatoryUpdateCheck() {
     })();
     return mandatoryUpdateCheckPromise;
 }
-let playerProfile = {
-    firebaseUid: localStorage.getItem('electro_firebase_uid') || '',
-    name: localStorage.getItem('electro_player_name') || 'Player',
-    avatar: localStorage.getItem('electro_profile_avatar') || '👑',
-    avatarUrl: localStorage.getItem('electro_profile_avatar_url') || '',
-    matches: parseInt(localStorage.getItem('electro_stat_matches') || '0', 10),
-    wins: parseInt(localStorage.getItem('electro_stat_wins') || '0', 10),
-    losses: parseInt(localStorage.getItem('electro_stat_losses') || '0', 10),
-    draws: parseInt(localStorage.getItem('electro_stat_draws') || '0', 10),
-    currentStreak: parseInt(localStorage.getItem('electro_stat_current_streak') || '0', 10),
-    bestStreak: parseInt(localStorage.getItem('electro_stat_best_streak') || '0', 10),
-    rating: parseInt(localStorage.getItem('electro_player_rating') || '1200', 10),
-    puzzles: parseInt(localStorage.getItem('electro_puzzles_solved') || '0', 10),
-    playTimeSeconds: parseInt(localStorage.getItem('electro_play_time_seconds') || '0', 10),
-    botRecords: {
+const GUEST_PROFILE_STORAGE_KEY = 'electro_guest_profile';
+const GUEST_MODE_FLAG_KEY = 'electro_guest_mode_active';
+
+function defaultBotRecordsObj() {
+    return {
         1: { w: 0, l: 0, d: 0 },
         2: { w: 0, l: 0, d: 0 },
         3: { w: 0, l: 0, d: 0 },
         4: { w: 0, l: 0, d: 0 }
-    }
-};
+    };
+}
+
+function createCleanGuestProfileData() {
+    return {
+        firebaseUid: '',
+        userId: '',
+        isGuest: true,
+        name: 'Guest Player',
+        email: '',
+        phone: '',
+        emailVerified: false,
+        phoneVerified: false,
+        joinedDate: 'Today',
+        joinedTimestamp: Date.now(),
+        avatar: '👑',
+        avatarUrl: '',
+        rating: 1200,
+        points: 0,
+        matches: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        currentStreak: 0,
+        bestStreak: 0,
+        puzzles: 0,
+        playTimeSeconds: 0,
+        botRecords: defaultBotRecordsObj()
+    };
+}
+
+function readIsolatedGuestProfile() {
+    try {
+        const raw = localStorage.getItem(GUEST_PROFILE_STORAGE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+                return {
+                    ...createCleanGuestProfileData(),
+                    name: (parsed.name && parsed.name !== 'Player') ? String(parsed.name) : 'Guest Player',
+                    avatar: parsed.avatar || '👑',
+                    rating: parseInt(parsed.rating, 10) || 1200,
+                    points: Math.max(0, Number(parsed.points) || 0),
+                    wins: Math.max(0, parseInt(parsed.wins, 10) || 0),
+                    losses: Math.max(0, parseInt(parsed.losses, 10) || 0),
+                    draws: Math.max(0, parseInt(parsed.draws, 10) || 0),
+                    matches: Math.max(0, parseInt(parsed.matches, 10) || 0),
+                    currentStreak: Math.max(0, parseInt(parsed.currentStreak, 10) || 0),
+                    bestStreak: Math.max(0, parseInt(parsed.bestStreak, 10) || 0),
+                    puzzles: Math.max(0, parseInt(parsed.puzzles, 10) || 0),
+                    playTimeSeconds: Math.max(0, parseInt(parsed.playTimeSeconds, 10) || 0),
+                    botRecords: parsed.botRecords || defaultBotRecordsObj(),
+                    isGuest: true,
+                    firebaseUid: '',
+                    userId: ''
+                };
+            }
+        }
+    } catch (e) {}
+    return createCleanGuestProfileData();
+}
+
+function saveIsolatedGuestProfile(profileObj) {
+    try {
+        const p = profileObj || {};
+        localStorage.setItem(GUEST_PROFILE_STORAGE_KEY, JSON.stringify({
+            name: p.name || 'Guest Player',
+            avatar: p.avatar || '👑',
+            rating: parseInt(p.rating, 10) || 1200,
+            points: Math.max(0, Number(p.points) || 0),
+            matches: Math.max(0, parseInt(p.matches, 10) || 0),
+            wins: Math.max(0, parseInt(p.wins, 10) || 0),
+            losses: Math.max(0, parseInt(p.losses, 10) || 0),
+            draws: Math.max(0, parseInt(p.draws, 10) || 0),
+            currentStreak: Math.max(0, parseInt(p.currentStreak, 10) || 0),
+            bestStreak: Math.max(0, parseInt(p.bestStreak, 10) || 0),
+            puzzles: Math.max(0, parseInt(p.puzzles, 10) || 0),
+            playTimeSeconds: Math.max(0, parseInt(p.playTimeSeconds, 10) || 0),
+            botRecords: p.botRecords || defaultBotRecordsObj()
+        }));
+    } catch (e) {}
+}
+
+function applyIsolatedGuestProfileToMemory() {
+    const gp = readIsolatedGuestProfile();
+    Object.assign(playerProfile, gp);
+    playerProfile.isGuest = true;
+    playerProfile.firebaseUid = '';
+    playerProfile.userId = '';
+    return playerProfile;
+}
+
+let playerProfile = createCleanGuestProfileData();
 
 const BOT_INFO = {
     1: { name: 'Easy (Sparky)', title: 'Easy', elo: 600, icon: '♟️' },
@@ -746,11 +827,14 @@ function normalizeMatchResult(rawResult) {
 }
 
 function getMatchHistoryStorageKey() {
-    if (typeof getCurrentUserStorageKey === 'function') {
-        const key = getCurrentUserStorageKey();
-        if (key && key !== 'guest') return `electro_game_history_${key}`;
+    const authUid = (typeof getAuthoritativeUserUid === 'function' ? getAuthoritativeUserUid() : '') || (playerProfile && !playerProfile.isGuest ? playerProfile.firebaseUid : '');
+    if (authUid) {
+        return `electro_game_history_uid_${String(authUid).trim()}`;
     }
-    return 'electro_game_history';
+    if (playerProfile && !playerProfile.isGuest && playerProfile.userId) {
+        return `electro_game_history_${playerProfile.userId.toLowerCase().trim()}`;
+    }
+    return 'electro_game_history_guest';
 }
 
 function recordMatchHistory(opponent, result, moves) {
@@ -2042,21 +2126,38 @@ function leaveAndClearOnlineRoom(reason = 'left') {
     }
 }
 
-function checkDailyLoginStreak() {
+function checkDailyLoginStreak(cloudData = null) {
     try {
+        const userKey = typeof getCurrentUserStorageKey === 'function' ? getCurrentUserStorageKey() : 'guest';
         const today = getTodayKolkataDateStr();
-        const lastDate = localStorage.getItem('electro_last_login_date') || '';
-        if (lastDate === today) return;
-        let streak = parseInt(localStorage.getItem('electro_login_streak') || '0', 10);
+        const lastDateKey = `electro_last_login_date_${userKey}`;
+        const streakCountKey = `electro_login_streak_${userKey}`;
+        const cloudLastDate = (cloudData && cloudData.lastLoginDate) ? String(cloudData.lastLoginDate) : (playerProfile.lastLoginDate || '');
+        const localLastDate = localStorage.getItem(lastDateKey) || '';
+        const lastDate = cloudLastDate || localLastDate;
+        if (lastDate === today) {
+            if (localLastDate !== today) localStorage.setItem(lastDateKey, today);
+            if (cloudData && cloudData.loginStreak !== undefined) {
+                localStorage.setItem(streakCountKey, String(Number(cloudData.loginStreak) || 1));
+            }
+            return;
+        }
+        let streak = parseInt((cloudData && cloudData.loginStreak !== undefined) ? cloudData.loginStreak : (localStorage.getItem(streakCountKey) || '0'), 10);
         const yest = new Date();
         yest.setDate(yest.getDate() - 1);
         const yestStr = yest.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
         streak = (lastDate === yestStr) ? (streak + 1) : 1;
-        localStorage.setItem('electro_last_login_date', today);
-        localStorage.setItem('electro_login_streak', String(streak));
+        localStorage.setItem(lastDateKey, today);
+        localStorage.setItem(streakCountKey, String(streak));
+        playerProfile.lastLoginDate = today;
+        playerProfile.loginStreak = streak;
         const bonus = 25 + Math.min(streak, 7) * 10;
         playerProfile.points = (playerProfile.points || 0) + bonus;
-        saveProfile();
+        saveProfile(true);
+        if (!playerProfile.isGuest && playerProfile.userId && typeof fbSaveProfile === 'function' && typeof isFirebaseReady !== 'undefined' && isFirebaseReady && !isResettingToGuest) {
+            const pSave = Promise.resolve(fbSaveProfile(playerProfile)).catch(() => false);
+            if (typeof window !== 'undefined') window._ekDailyStreakSavePromise = pSave;
+        }
         renderMainMenuUI();
         setTimeout(() => {
             showToast(`🔥 Daily Login Streak: Day ${streak}! +${bonus} pts`, 'success', 5000);
@@ -4213,12 +4314,60 @@ let activePzRedrawFn = null;
 let customInfiniteOverride = null;
 let PUZZLES = getDailyPuzzlesForToday();
 let pzCurrentStep = 0; // Tracks multi-move step index
-let pzHintLevel = 0;   // Tracks progressive contextual hint index (0..2)
+let pzHintLevel = 0;   // Tracks circular contextual hint index (0..N-1)
+let pzShownHintIndices = []; // Tracks order of revealed hints in vertical stack for current puzzle
 let pzMode = 'daily';  // 'daily' | 'practice'
 let pzPracticeDiff = 'all';
 let pzPracticePool = [...ALL_PUZZLES_DB];
 let pzPracticeIdx = 0;
 let lastPracticePuzzleId = null;
+
+function clearPuzzleHintsUI() {
+    pzHintLevel = 0;
+    pzShownHintIndices = [];
+    const stackEl = document.getElementById('puzzle-hints-stack');
+    if (stackEl) {
+        stackEl.innerHTML = '';
+        stackEl.classList.add('hidden');
+        if (typeof stackEl.removeAttribute === 'function') {
+            stackEl.removeAttribute('data-active-hint-index');
+        } else if (stackEl.dataset) {
+            delete stackEl.dataset.activeHintIndex;
+        }
+    }
+}
+
+function renderPuzzleHintsStack(hintsArr, activeIdx, shownIndices) {
+    const stackEl = document.getElementById('puzzle-hints-stack');
+    if (!stackEl || !Array.isArray(hintsArr) || hintsArr.length === 0) return;
+    stackEl.innerHTML = '';
+    const order = (Array.isArray(shownIndices) && shownIndices.length > 0) ? shownIndices : [activeIdx];
+    order.forEach((hIdx) => {
+        const card = document.createElement('div');
+        card.className = `puzzle-hint-card${hIdx === activeIdx ? ' active-hint' : ''}`;
+        if (typeof card.setAttribute === 'function') {
+            card.setAttribute('data-hint-index', String(hIdx + 1));
+        }
+
+        const badge = document.createElement('span');
+        badge.className = 'puzzle-hint-badge';
+        badge.textContent = `💡 Hint ${hIdx + 1}/${hintsArr.length}`;
+
+        const text = document.createElement('span');
+        text.className = 'puzzle-hint-text';
+        text.textContent = hintsArr[hIdx] || '';
+
+        card.appendChild(badge);
+        card.appendChild(text);
+        stackEl.appendChild(card);
+    });
+    if (typeof stackEl.setAttribute === 'function') {
+        stackEl.setAttribute('data-active-hint-index', String(activeIdx + 1));
+    } else if (stackEl.dataset) {
+        stackEl.dataset.activeHintIndex = String(activeIdx + 1);
+    }
+    stackEl.classList.remove('hidden');
+}
 
 function selectRandomPracticePuzzle(diff = pzPracticeDiff) {
     customInfiniteOverride = null;
@@ -4237,7 +4386,7 @@ function selectRandomPracticePuzzle(diff = pzPracticeDiff) {
     if (pzPracticeIdx < 0) pzPracticeIdx = 0;
     lastPracticePuzzleId = chosen.id;
     pzCurrentStep = 0;
-    pzHintLevel = 0;
+    clearPuzzleHintsUI();
 }
 
 function getActivePuzzle() {
@@ -4252,7 +4401,12 @@ function getActivePuzzle() {
 }
 
 function getCurrentUserStorageKey() {
-    return (playerProfile && playerProfile.userId) ? playerProfile.userId.toLowerCase().trim() : 'guest';
+    const uid = (typeof getAuthoritativeUserUid === 'function' ? getAuthoritativeUserUid() : '') || (playerProfile && !playerProfile.isGuest ? playerProfile.firebaseUid : '');
+    if (uid) return `uid_${String(uid).trim()}`;
+    if (playerProfile && !playerProfile.isGuest && playerProfile.userId) {
+        return playerProfile.userId.toLowerCase().trim();
+    }
+    return 'guest';
 }
 
 function getDailyPuzzleStorageKey() {
@@ -4611,7 +4765,7 @@ function renderCurrentPuzzle() {
     // ALWAYS initialize the visible board from the original unsolved puzzle starting FEN!
     // Never reveal or pre-play the solution position when opening a puzzle.
     pzCurrentStep = 0;
-    pzHintLevel = 0;
+    clearPuzzleHintsUI();
     const cachedState = pzFenCache.get(pz.fen) || parseFenState(pz.fen);
     if (!pzFenCache.has(pz.fen)) pzFenCache.set(pz.fen, cachedState);
     let pzBoard = cloneBoard(cachedState.board);
@@ -4916,10 +5070,19 @@ function renderMainMenuUI() {
     const dateLabelEl = document.getElementById('menu-daily-date-label');
     const dailyPillsEl = document.getElementById('menu-daily-pills');
 
+    const isGuestAcc = !!(playerProfile.isGuest || (!playerProfile.userId && !(typeof getAuthoritativeUserUid === 'function' && getAuthoritativeUserUid())));
     if (avatarEl) avatarEl.textContent = playerProfile.avatar || '👑';
-    if (nameEl) setElementNameWithBadge(nameEl, playerProfile.name || 'Player', getAuthoritativeUserUid(), '', isAuthoritativeEmailVerified());
-    if (userIdEl) userIdEl.textContent = `@${playerProfile.userId || 'player'}`;
-    if (joinedEl) joinedEl.textContent = `Member Since: ${playerProfile.joinedDate || 'Nov 22, 2026'}`;
+    if (nameEl) setElementNameWithBadge(nameEl, isGuestAcc ? (playerProfile.name || 'Guest Player') : (playerProfile.name || 'Player'), getAuthoritativeUserUid(), '', isAuthoritativeEmailVerified());
+    if (userIdEl) {
+        if (isGuestAcc) {
+            userIdEl.textContent = '⚡ GUEST (Local Only)';
+            userIdEl.classList.add('is-guest');
+        } else {
+            userIdEl.textContent = `@${playerProfile.userId || 'player'}`;
+            userIdEl.classList.remove('is-guest');
+        }
+    }
+    if (joinedEl) joinedEl.textContent = isGuestAcc ? 'Guest Mode • Not Synced' : `Member Since: ${playerProfile.joinedDate || 'Nov 22, 2026'}`;
     
     if (ratingEl) ratingEl.textContent = playerProfile.rating || 1200;
     if (pointsEl) pointsEl.textContent = playerProfile.points || 0;
@@ -4960,24 +5123,25 @@ function renderSettingsUI() {
     const refreshEmailBtn = document.getElementById('settings-refresh-email-btn');
     const syncStatus = document.getElementById('settings-acc-sync-status');
 
-    if (accUserId) accUserId.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Guest (Not Linked)';
+    const isGuestAcc = !!(playerProfile.isGuest || (!playerProfile.userId && !(typeof getAuthoritativeUserUid === 'function' && getAuthoritativeUserUid())));
+    if (accUserId) accUserId.textContent = !isGuestAcc && playerProfile.userId ? `@${playerProfile.userId}` : '⚡ Guest Mode (Local Only)';
     const actualVerified = isAuthoritativeEmailVerified();
-    if (accShowName) setElementNameWithBadge(accShowName, playerProfile.name || 'Guest', getAuthoritativeUserUid(), '', actualVerified);
+    if (accShowName) setElementNameWithBadge(accShowName, playerProfile.name || 'Guest Player', getAuthoritativeUserUid(), '', actualVerified);
     
     if (accEmail) {
-        accEmail.textContent = playerProfile.email || 'No email linked';
+        accEmail.textContent = (!isGuestAcc && playerProfile.email) ? playerProfile.email : 'No email linked (Guest Mode)';
     }
     if (emailBadge) {
-        emailBadge.textContent = actualVerified ? '✅ Verified' : '⚠️ Unverified';
+        emailBadge.textContent = actualVerified ? '✅ Verified' : (isGuestAcc ? '⚡ Guest' : '⚠️ Unverified');
         emailBadge.className = actualVerified ? 'badge-verified' : 'auth-status-badge unverified';
     }
-    const showEmailActions = !!(playerProfile.userId && playerProfile.email && !actualVerified);
+    const showEmailActions = !!(!isGuestAcc && playerProfile.userId && playerProfile.email && !actualVerified);
     if (resendEmailBtn) resendEmailBtn.classList.toggle('hidden', !showEmailActions);
     if (refreshEmailBtn) refreshEmailBtn.classList.toggle('hidden', !showEmailActions);
 
     if (accJoined) accJoined.textContent = playerProfile.joinedDate || 'Today';
     if (syncStatus) {
-        syncStatus.textContent = playerProfile.userId ? '🟢 Active • Multi-Device Ready' : '🟡 Local Only • Link Account to Sync';
+        syncStatus.textContent = (!isGuestAcc && getAuthoritativeUserUid()) ? '🟢 Active • Cloud Synced' : (!isGuestAcc && playerProfile.userId ? '🟡 Registered (Local Session)' : '🟠 Guest Mode • Sign in to Sync');
     }
 
     syncSettingsCheckboxes();
@@ -5115,12 +5279,28 @@ function bindCheckbox(id, key, onChange) {
     });
 }
 
-function openAuthModal(defaultTab = 'register') {
+let initialAuthHandled = false;
+let userOpenedAuthModalManually = false;
+
+function setAuthSessionExpiredBanner(msg = '') {
+    const banner = document.getElementById('auth-session-expired-banner');
+    if (!banner) return;
+    if (msg) {
+        banner.textContent = msg;
+        banner.classList.remove('hidden');
+    } else {
+        banner.classList.add('hidden');
+    }
+}
+
+function openAuthModal(defaultTab = 'register', options = {}) {
     const authModal = document.getElementById('auth-modal');
     if (!authModal) return;
     if (window.AndroidBridge && typeof window.AndroidBridge.hideBannerAd === 'function') {
         window.AndroidBridge.hideBannerAd();
     }
+    userOpenedAuthModalManually = !!(options && options.manual);
+    setAuthSessionExpiredBanner((options && options.expiredMessage) ? options.expiredMessage : '');
     authModal.classList.remove('hidden');
     const targetTabBtn = document.getElementById(
         defaultTab === 'login' ? 'tab-btn-login' : 
@@ -5773,7 +5953,7 @@ function setupEventListeners() {
             customInfiniteOverride = null;
             pzMode = 'daily';
             pzCurrentStep = 0;
-            pzHintLevel = 0;
+            clearPuzzleHintsUI();
             pzModeDailyBtn.classList.add('active');
             pzModePracticeBtn.classList.remove('active');
             if (pzDiffFilters) pzDiffFilters.classList.add('hidden');
@@ -5811,7 +5991,7 @@ function setupEventListeners() {
             }
             customInfiniteOverride = null;
             pzCurrentStep = 0;
-            pzHintLevel = 0;
+            clearPuzzleHintsUI();
             if (pzMode === 'practice') {
                 pzPracticeIdx = (pzPracticeIdx + pzPracticePool.length - 1) % pzPracticePool.length;
             } else {
@@ -5906,7 +6086,11 @@ function generateStockfishInfinitePuzzle(callback) {
                         ucis: [matePv],
                         acceptedFirstUcis: [matePv],
                         points: 30,
-                        hints: ['Look for a forcing checkmate in 1 move!', 'Use your Queen or Rook to trap the Black King.']
+                        hints: [
+                            'Look for a forcing checkmate in 1 move!',
+                            'Use your Queen or Rook to trap the Black King.',
+                            'Check every capture or back-rank square that eliminates the King\'s last escape.'
+                        ]
                     }));
                 } else {
                     tryNext();
@@ -5932,7 +6116,7 @@ function generateStockfishInfinitePuzzle(callback) {
             }
             customInfiniteOverride = null;
             pzCurrentStep = 0;
-            pzHintLevel = 0;
+            clearPuzzleHintsUI();
             if (pzMode === 'practice') {
                 selectRandomPracticePuzzle(pzPracticeDiff);
                 renderCurrentPuzzle();
@@ -5960,17 +6144,24 @@ function generateStockfishInfinitePuzzle(callback) {
         puzzleHintBtn.addEventListener('click', () => {
             const pz = getActivePuzzle();
             if (!pz) return;
-            const hintsArr = Array.isArray(pz.hints) && pz.hints.length > 0
-                ? pz.hints
-                : ['Look for a tactical opportunity.', 'Think about attacking the opponent\'s king.', 'Look for a possible check.'];
-            const idx = Math.min(pzHintLevel, hintsArr.length - 1);
+            const rawHints = Array.isArray(pz.hints) ? pz.hints.filter(Boolean) : [];
+            const defaultHints = [
+                'Look for a tactical opportunity (checks, captures, or threats).',
+                'Consider forcing moves that attack the opponent\'s king or undefended pieces.',
+                'Trace every legal check and capture to find the winning sequence.'
+            ];
+            const hintsArr = rawHints.length > 0 ? rawHints : defaultHints;
+            const idx = ((pzHintLevel % hintsArr.length) + hintsArr.length) % hintsArr.length;
             const hintMsg = hintsArr[idx];
+            pzHintLevel = (idx + 1) % hintsArr.length;
+            if (!pzShownHintIndices.includes(idx)) {
+                pzShownHintIndices.push(idx);
+            }
+            renderPuzzleHintsStack(hintsArr, idx, pzShownHintIndices);
             const feedbackEl = document.getElementById('puzzle-feedback');
             if (feedbackEl) {
                 feedbackEl.innerHTML = `<span style="color:var(--yellow);">💡 Hint ${idx + 1}/${hintsArr.length}: ${hintMsg}</span>`;
             }
-            showToast(`💡 Hint ${idx + 1}: ${hintMsg}`, 'info', 12000);
-            if (pzHintLevel < hintsArr.length - 1) pzHintLevel++;
             audio.powerup();
         });
     }
@@ -6024,7 +6215,30 @@ function generateStockfishInfinitePuzzle(callback) {
 
     if (authClose) {
         authClose.addEventListener('click', () => {
+            userOpenedAuthModalManually = false;
             if (authModal) authModal.classList.add('hidden');
+            setAuthSessionExpiredBanner('');
+            const signedInUid = getAuthoritativeUserUid();
+            if (signedInUid && !playerProfile.isGuest) {
+                // Pressing X while signed in dismisses the modal without logging out or switching to Guest
+                syncNativeBannerAds(currentTab);
+                return;
+            }
+            // No authenticated Firebase session: explicitly activate clean isolated Guest Mode
+            localStorage.setItem(GUEST_MODE_FLAG_KEY, '1');
+            localStorage.removeItem('electro_active_user_id');
+            localStorage.removeItem('electro_firebase_uid');
+            applyIsolatedGuestProfileToMemory();
+            if (typeof applyProfileAvatarUI === 'function') applyProfileAvatarUI();
+            const homeInput = document.getElementById('home-player-name');
+            if (homeInput) homeInput.value = '';
+            renderMainMenuUI();
+            renderSettingsUI();
+            updateProfileUI();
+            refreshDailyPuzzlesUI();
+            if (typeof renderLeaderboardUI === 'function') renderLeaderboardUI();
+            syncNativeBannerAds(currentTab);
+            showToast('⚡ Dismissed sign-in. Continuing as Guest (local device only).', 'info');
         });
     }
 
@@ -6059,16 +6273,18 @@ function generateStockfishInfinitePuzzle(callback) {
     }
 
     function getGuestProgressSnapshot() {
-        if (playerProfile && !playerProfile.userId) {
-            return { ...playerProfile };
-        }
+        // Guest stats, rating, and history are kept completely isolated and never merged into registered accounts
         return null;
     }
 
     function applyAuthenticatedAccount(accData, options = {}) {
         const silent = !!(options && options.silent);
+        const skipCloudSave = options.skipCloudSave !== false;
+        userOpenedAuthModalManually = false;
+        setAuthSessionExpiredBanner('');
+        localStorage.removeItem(GUEST_MODE_FLAG_KEY);
         const db = getAccountsDB();
-        const sanitized = { ...accData };
+        const sanitized = { ...accData, isGuest: false };
         delete sanitized.password; // Never persist plaintext passwords
         const fUid = sanitized.firebaseUid || sanitized.uid || (typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser ? fbAuth.currentUser.uid : '');
         if (fUid) sanitized.firebaseUid = fUid;
@@ -6079,7 +6295,7 @@ function generateStockfishInfinitePuzzle(callback) {
         if (existingIdx >= 0) db[existingIdx] = sanitized;
         else db.push(sanitized);
         saveAccountsDB(db);
-        setActiveAccount(sanitized);
+        setActiveAccount(sanitized, { skipCloudSave });
         if (!silent) {
             if (authModal) authModal.classList.add('hidden');
             if (typeof switchTab === 'function') switchTab('home');
@@ -6612,7 +6828,8 @@ function generateStockfishInfinitePuzzle(callback) {
         });
     }
 
-    function resetToCleanGuestProfile() {
+    function resetToCleanGuestProfile(options = {}) {
+        const keepGuestHistory = !!(options && options.preserveGuestHistory);
         isResettingToGuest = true;
         try {
             if (onlineRoomCode || onlineUnsubscribe || gameMode === 'online') {
@@ -6625,28 +6842,16 @@ function generateStockfishInfinitePuzzle(callback) {
             localStorage.removeItem('electro_firebase_uid');
             localStorage.removeItem('electro_profile_avatar_url');
             localStorage.removeItem('electro_profile_avatar');
-            playerProfile.firebaseUid = '';
-            playerProfile.userId = '';
-            playerProfile.name = 'Guest Player';
-            playerProfile.email = '';
-            playerProfile.phone = '';
-            playerProfile.emailVerified = false;
-            playerProfile.phoneVerified = false;
-            playerProfile.avatar = '👑';
-            playerProfile.avatarUrl = '';
-            playerProfile.joinedDate = 'Today';
-            playerProfile.points = 0;
-            playerProfile.matches = 0;
-            playerProfile.wins = 0;
-            playerProfile.losses = 0;
-            playerProfile.draws = 0;
-            playerProfile.currentStreak = 0;
-            playerProfile.bestStreak = 0;
-            playerProfile.puzzles = 0;
-            playerProfile.botRecords = normalizeBotRecords(null);
+            localStorage.setItem(GUEST_MODE_FLAG_KEY, '1');
+            if (!keepGuestHistory) {
+                Object.assign(playerProfile, createCleanGuestProfileData());
+                saveIsolatedGuestProfile(playerProfile);
+            } else {
+                applyIsolatedGuestProfileToMemory();
+            }
             currentPuzzleIdx = 0;
             customInfiniteOverride = null;
-            saveProfile();
+            saveProfile(true);
         } finally {
             isResettingToGuest = false;
         }
@@ -6663,8 +6868,11 @@ function generateStockfishInfinitePuzzle(callback) {
     // Guest Mode Continue
     if (guestContinueBtn) {
         guestContinueBtn.addEventListener('click', () => {
+            userOpenedAuthModalManually = false;
+            setAuthSessionExpiredBanner('');
             if (authModal) authModal.classList.add('hidden');
-            resetToCleanGuestProfile();
+            localStorage.setItem(GUEST_MODE_FLAG_KEY, '1');
+            resetToCleanGuestProfile({ preserveGuestHistory: true });
             if (typeof switchTab === 'function') switchTab('home');
             showToast('⚡ Continuing in Guest Mode. Create an account with any Email anytime to sync across devices!', 'info');
         });
@@ -6712,7 +6920,7 @@ function generateStockfishInfinitePuzzle(callback) {
     const switchAccountBtn = document.getElementById('settings-switch-account-btn');
     if (switchAccountBtn) {
         switchAccountBtn.addEventListener('click', () => {
-            openAuthModal('login');
+            openAuthModal('login', { manual: true });
         });
     }
 
@@ -6727,9 +6935,9 @@ function generateStockfishInfinitePuzzle(callback) {
                 confirmText: 'LOG OUT',
                 cancelText: 'CANCEL',
                 onConfirm: () => {
-                    resetToCleanGuestProfile();
+                    resetToCleanGuestProfile({ preserveGuestHistory: true });
                     showToast('👋 Logged out. Returning to Login / Sign In menu...', 'info');
-                    openAuthModal('login');
+                    openAuthModal('login', { manual: true });
                 }
             });
         });
@@ -6770,7 +6978,7 @@ function generateStockfishInfinitePuzzle(callback) {
     const profileSwitchBtn = document.getElementById('profile-switch-account-btn');
     if (profileSwitchBtn) {
         profileSwitchBtn.addEventListener('click', () => {
-            openAuthModal('login');
+            openAuthModal('login', { manual: true });
         });
     }
 
@@ -7771,8 +7979,9 @@ function getActiveAccount() {
     return null;
 }
 
-function setActiveAccount(acc) {
+function setActiveAccount(acc, options = {}) {
     if (!acc) return;
+    localStorage.removeItem(GUEST_MODE_FLAG_KEY);
     const fUid = acc.firebaseUid || acc.uid || '';
     if (fUid) {
         localStorage.setItem('electro_firebase_uid', fUid);
@@ -7782,6 +7991,7 @@ function setActiveAccount(acc) {
         playerProfile.firebaseUid = '';
     }
     localStorage.setItem('electro_active_user_id', acc.userId);
+    playerProfile.isGuest = false;
     playerProfile.userId = acc.userId;
     playerProfile.name = acc.showName || 'Player';
     playerProfile.email = (acc.email && !acc.email.toLowerCase().includes('.chess')) ? acc.email : '';
@@ -7801,11 +8011,13 @@ function setActiveAccount(acc) {
     playerProfile.currentStreak = acc.currentStreak || 0;
     playerProfile.bestStreak = acc.bestStreak || 0;
     playerProfile.puzzles = acc.puzzles || 0;
+    playerProfile.lastLoginDate = acc.lastLoginDate || '';
+    playerProfile.loginStreak = Number(acc.loginStreak) || 0;
     if (acc.botRecords) playerProfile.botRecords = acc.botRecords;
     const homeInput = document.getElementById('home-player-name');
     if (homeInput) homeInput.value = (playerProfile.name && playerProfile.name !== 'Guest Player') ? playerProfile.name : '';
     
-    saveProfile();
+    saveProfile(!!(options && options.skipCloudSave));
     refreshDailyPuzzlesUI();
 }
 
@@ -7842,42 +8054,24 @@ function purgeLegacyData() {
 
 function loadProfile() {
     purgeLegacyData();
-    let acc = getActiveAccount();
+    const isGuestExplicit = localStorage.getItem(GUEST_MODE_FLAG_KEY) === '1';
+    const hasFirebaseAuthRuntime = (typeof isFirebaseReady !== 'undefined' && isFirebaseReady && typeof fbAuth !== 'undefined' && fbAuth);
+    let acc = !isGuestExplicit ? getActiveAccount() : null;
     if (acc) {
-        setActiveAccount(acc);
+        setActiveAccount(acc, { skipCloudSave: true });
     } else {
-        // No active account logged in: clean guest state
-        const savedName = localStorage.getItem('electro_player_name');
-        playerProfile.userId = '';
-        playerProfile.name = (savedName && savedName !== 'Player') ? savedName : 'Guest Player';
-        playerProfile.email = '';
-        playerProfile.emailVerified = false;
-        playerProfile.phone = '';
-        playerProfile.phoneVerified = false;
-        playerProfile.joinedDate = 'Today';
-        playerProfile.joinedTimestamp = Date.now();
-        playerProfile.avatar = localStorage.getItem('electro_profile_avatar') || '👑';
-        playerProfile.avatarUrl = '';
+        // Isolated Guest state — never copies registered electro_player_name or registered stats
+        applyIsolatedGuestProfileToMemory();
         localStorage.removeItem('electro_profile_avatar_url');
-        playerProfile.rating = parseInt(localStorage.getItem('electro_player_rating') || '1200', 10);
-        playerProfile.points = 0;
-        playerProfile.matches = parseInt(localStorage.getItem('electro_stat_matches') || '0', 10);
-        playerProfile.wins = parseInt(localStorage.getItem('electro_stat_wins') || '0', 10);
-        playerProfile.losses = parseInt(localStorage.getItem('electro_stat_losses') || '0', 10);
-        playerProfile.draws = parseInt(localStorage.getItem('electro_stat_draws') || '0', 10);
-        playerProfile.currentStreak = parseInt(localStorage.getItem('electro_stat_current_streak') || '0', 10);
-        playerProfile.bestStreak = parseInt(localStorage.getItem('electro_stat_best_streak') || '0', 10);
-        playerProfile.puzzles = parseInt(localStorage.getItem('electro_puzzles_solved') || '0', 10);
-        if (!playerProfile.botRecords) {
-            playerProfile.botRecords = { 1:{w:0,l:0,d:0}, 2:{w:0,l:0,d:0}, 3:{w:0,l:0,d:0}, 4:{w:0,l:0,d:0} };
-        }
-        
-        saveProfile();
+        saveProfile(true);
         refreshDailyPuzzlesUI();
 
-        // Prompt user with Log In / Sign In Menu immediately on launch (only after consent is accepted)
-        if (hasValidLegalConsent()) {
+        // When Firebase Auth is active on launch, wait for onAuthStateChanged to restore any existing session
+        // BEFORE deciding whether to prompt sign-in (only fallback if no Firebase runtime is present).
+        if (!hasFirebaseAuthRuntime && !isGuestExplicit && hasValidLegalConsent()) {
             setTimeout(() => {
+                if (typeof getAuthoritativeUserUid === 'function' && getAuthoritativeUserUid()) return;
+                if (localStorage.getItem(GUEST_MODE_FLAG_KEY) === '1') return;
                 const hasAccounts = getAccountsDB().length > 0;
                 openAuthModal(hasAccounts ? 'login' : 'register');
             }, 200);
@@ -7894,7 +8088,7 @@ function loadProfile() {
     });
     
     const homeInput = document.getElementById('home-player-name');
-    if (homeInput) homeInput.value = (playerProfile.name && playerProfile.name !== 'Guest Player') ? playerProfile.name : '';
+    if (homeInput) homeInput.value = (!playerProfile.isGuest && playerProfile.name && playerProfile.name !== 'Guest Player') ? playerProfile.name : '';
     
     updateProfileUI();
     renderMainMenuUI();
@@ -7902,8 +8096,15 @@ function loadProfile() {
 }
 
 function saveProfile(skipCloudSync = false) {
-    if (playerProfile.name) {
-        localStorage.setItem('electro_player_name', playerProfile.name);
+    const isGuestSave = !!(playerProfile.isGuest || (!playerProfile.userId && !(typeof getAuthoritativeUserUid === 'function' && getAuthoritativeUserUid())));
+    if (isGuestSave) {
+        playerProfile.isGuest = true;
+        saveIsolatedGuestProfile(playerProfile);
+        updateProfileUI();
+        renderMainMenuUI();
+        renderSettingsUI();
+        if (typeof renderLeaderboardUI === 'function') renderLeaderboardUI();
+        return;
     }
     if (playerProfile.avatar) {
         localStorage.setItem('electro_profile_avatar', playerProfile.avatar);
@@ -7911,24 +8112,14 @@ function saveProfile(skipCloudSync = false) {
     if (playerProfile.avatarUrl !== undefined) {
         localStorage.setItem('electro_profile_avatar_url', playerProfile.avatarUrl);
     }
-    localStorage.setItem('electro_stat_matches', String(playerProfile.matches || 0));
-    localStorage.setItem('electro_stat_wins', String(playerProfile.wins || 0));
-    localStorage.setItem('electro_stat_losses', String(playerProfile.losses || 0));
-    localStorage.setItem('electro_stat_draws', String(playerProfile.draws || 0));
-    localStorage.setItem('electro_stat_current_streak', String(playerProfile.currentStreak || 0));
-    localStorage.setItem('electro_stat_best_streak', String(playerProfile.bestStreak || 0));
-    localStorage.setItem('electro_player_rating', String(playerProfile.rating || 1200));
-    localStorage.setItem('electro_puzzles_solved', String(playerProfile.puzzles || 0));
-    localStorage.setItem('electro_play_time_seconds', String(playerProfile.playTimeSeconds || 0));
-        
-    if (playerProfile.botRecords) {
-        localStorage.setItem('electro_bot_records', JSON.stringify(playerProfile.botRecords));
-    }
 
-    // Sync active record into accounts database
+    // Sync active registered record into accounts database (never overwrite guest storage keys)
     if (playerProfile.userId) {
         const db = getAccountsDB();
-        const idx = db.findIndex(a => a.userId && a.userId.toLowerCase() === playerProfile.userId.toLowerCase());
+        const idx = db.findIndex(a =>
+            (playerProfile.firebaseUid && a.firebaseUid && a.firebaseUid === playerProfile.firebaseUid) ||
+            (a.userId && a.userId.toLowerCase() === playerProfile.userId.toLowerCase())
+        );
         if (idx >= 0) {
             db[idx].showName = playerProfile.name;
             db[idx].avatar = playerProfile.avatar;
@@ -7943,6 +8134,8 @@ function saveProfile(skipCloudSync = false) {
             db[idx].bestStreak = playerProfile.bestStreak;
             db[idx].puzzles = playerProfile.puzzles;
             db[idx].botRecords = playerProfile.botRecords;
+            db[idx].lastLoginDate = playerProfile.lastLoginDate || '';
+            db[idx].loginStreak = Number(playerProfile.loginStreak) || 0;
             saveAccountsDB(db);
         }
     }
@@ -8087,8 +8280,10 @@ function initFirstLaunchConsent() {
         showToast('✅ Welcome to ELECTRO KING!', 'success');
         audio.powerup();
 
-        // If user is not logged into an account yet, show the Login/Sign In menu now
-        if (!getActiveAccount()) {
+        // If user is not logged into an account AND Firebase Auth has finished resolving without an active user, show Login/Sign In menu
+        const hasAuthUserNow = !!(typeof getAuthoritativeUserUid === 'function' && getAuthoritativeUserUid());
+        const authAlreadySettled = (typeof isFirebaseAuthResolved !== 'function') || isFirebaseAuthResolved();
+        if (!hasAuthUserNow && authAlreadySettled && localStorage.getItem(GUEST_MODE_FLAG_KEY) !== '1' && !getActiveAccount()) {
             const hasAccounts = getAccountsDB().length > 0;
             openAuthModal(hasAccounts ? 'login' : 'register');
         }
@@ -8346,8 +8541,16 @@ window.addEventListener('DOMContentLoaded', () => {
         
     applyTheme(electroSettings.theme);
     syncSettingsCheckboxes();
+    const bootHadStoredRegisteredSession = !!(
+        (localStorage.getItem('electro_active_user_id') || localStorage.getItem('electro_firebase_uid')) &&
+        localStorage.getItem(GUEST_MODE_FLAG_KEY) !== '1'
+    );
+    const hasFirebaseRuntimeForBoot = !!(typeof isFirebaseReady !== 'undefined' && isFirebaseReady && typeof fbAuth !== 'undefined' && fbAuth);
+
     loadProfile();
-    checkDailyLoginStreak();
+    if (!hasFirebaseRuntimeForBoot) {
+        checkDailyLoginStreak();
+    }
 
     // Unlock audio engine & start looping BGM safely on first user gesture
     const unlockAudioAndStartBgm = () => {
@@ -8363,59 +8566,108 @@ window.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => { if (typeof ensureMandatoryUpdateRealtimeListener === 'function') ensureMandatoryUpdateRealtimeListener(); }, 900);
     setTimeout(() => { if (typeof ensureMandatoryUpdateRealtimeListener === 'function') ensureMandatoryUpdateRealtimeListener(); }, 3000);
 
-    // Real-time Firebase Auth session sync (Web & Android): restores cloud profile & guarantees global leaderboard registration
+    // Real-time Firebase Auth session sync (Web & Android): waits for Firebase Auth init BEFORE deciding session/guest UI
     if (typeof fbAttachAuthListener === 'function') {
+        let lastSyncedAuthUid = '';
         fbAttachAuthListener(async (user) => {
+            const isFirstAuthEvent = !initialAuthHandled;
+            initialAuthHandled = true;
             if (!user) {
-                playerProfile.firebaseUid = '';
+                const prevUid = lastSyncedAuthUid || localStorage.getItem('electro_firebase_uid') || '';
+                lastSyncedAuthUid = '';
+                const wasRegisteredBefore = !!(prevUid || (!isFirstAuthEvent ? false : bootHadStoredRegisteredSession)) &&
+                    !isResettingToGuest &&
+                    localStorage.getItem(GUEST_MODE_FLAG_KEY) !== '1';
                 localStorage.removeItem('electro_firebase_uid');
+                localStorage.removeItem('electro_active_user_id');
+                applyIsolatedGuestProfileToMemory();
+                if (typeof applyProfileAvatarUI === 'function') applyProfileAvatarUI();
+                const homeInput = document.getElementById('home-player-name');
+                if (homeInput) homeInput.value = '';
                 renderMainMenuUI();
                 updateProfileUI();
                 renderSettingsUI();
+                refreshDailyPuzzlesUI();
                 if (typeof renderLeaderboardUI === 'function') renderLeaderboardUI();
+                if (isFirstAuthEvent) checkDailyLoginStreak();
+
+                if (wasRegisteredBefore) {
+                    const expiredMsg = '⚠️ Your signed-in session has expired or signed out. Please log in again to restore your account stats & match history.';
+                    if (hasValidLegalConsent()) {
+                        openAuthModal('login', { expiredMessage: expiredMsg });
+                    }
+                    showToast('⚠️ Session expired — please sign in again.', 'warning', 5000);
+                } else if (isFirstAuthEvent && localStorage.getItem(GUEST_MODE_FLAG_KEY) !== '1' && hasValidLegalConsent()) {
+                    const hasAccounts = getAccountsDB().length > 0;
+                    openAuthModal(hasAccounts ? 'login' : 'register');
+                }
                 return;
             }
             try {
+                const prevUid = lastSyncedAuthUid;
+                lastSyncedAuthUid = user.uid;
+                localStorage.removeItem(GUEST_MODE_FLAG_KEY);
+                setAuthSessionExpiredBanner('');
+                const regWaitStart = Date.now();
+                while (typeof window !== 'undefined' && window._fbRegistrationInProgress && Date.now() - regWaitStart < 3500) {
+                    await new Promise(r => setTimeout(r, 40));
+                }
                 let cloudData = typeof fbLoadProfileFromCloud === 'function' ? await fbLoadProfileFromCloud(user.uid) : null;
                 if (!cloudData && !(typeof window !== 'undefined' && window._fbRegistrationInProgress) && typeof syncGoogleUserToFirestore === 'function') {
                     cloudData = await syncGoogleUserToFirestore(user, null);
                 }
-                if (cloudData) {
-                    const repairedName = (cloudData.showName && cloudData.showName !== 'Guest Player')
-                        ? cloudData.showName
-                        : (user.displayName || cloudData.userId || 'Electro Player');
-                    const isSameLocalUser = !!(playerProfile.userId && (
-                        (playerProfile.firebaseUid && playerProfile.firebaseUid === user.uid) ||
-                        (cloudData.userId && playerProfile.userId.toLowerCase() === String(cloudData.userId).toLowerCase())
-                    ));
-                    const serverPts = Number(cloudData.points) || 0;
-                    const serverPuzzles = Number(cloudData.puzzles) || 0;
-                    const serverWins = Math.max(0, Number(cloudData.wins) || 0);
-                    const serverLosses = Math.max(0, Number(cloudData.losses) || 0);
-                    const serverDraws = Math.max(0, Number(cloudData.draws) || 0);
+                const dbForUid = typeof getAccountsDB === 'function' ? getAccountsDB() : [];
+                const localFallbackAcc = !cloudData
+                    ? dbForUid.find(a => a && a.firebaseUid === user.uid)
+                    : null;
+                const resolvedData = cloudData || localFallbackAcc || {
+                    userId: (user.email ? user.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '') : user.uid.slice(0, 12)),
+                    showName: user.displayName || 'Electro Player',
+                    email: user.email || '',
+                    rating: 1200,
+                    points: 0,
+                    wins: 0,
+                    losses: 0,
+                    draws: 0,
+                    currentStreak: 0,
+                    bestStreak: 0,
+                    puzzles: 0
+                };
+                if (resolvedData) {
+                    const repairedName = (resolvedData.showName && resolvedData.showName !== 'Guest Player')
+                        ? resolvedData.showName
+                        : (user.displayName || resolvedData.userId || 'Electro Player');
+                    const serverPts = Number(resolvedData.points) || 0;
+                    const serverPuzzles = Number(resolvedData.puzzles) || 0;
+                    const serverWins = Math.max(0, Number(resolvedData.wins) || 0);
+                    const serverLosses = Math.max(0, Number(resolvedData.losses) || 0);
+                    const serverDraws = Math.max(0, Number(resolvedData.draws) || 0);
                     const serverMatches = Math.max(0, serverWins + serverLosses + serverDraws);
-                    const cloudBots = normalizeBotRecords(cloudData.botRecords);
+                    const cloudBots = normalizeBotRecords(resolvedData.botRecords);
 
                     const syncedAcc = {
                         firebaseUid: user.uid,
-                        userId: cloudData.userId || (user.email ? user.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '') : user.uid.slice(0, 12)),
+                        isGuest: false,
+                        userId: resolvedData.userId || (user.email ? user.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '') : user.uid.slice(0, 12)),
                         showName: repairedName,
-                        email: cloudData.email || user.email || '',
+                        email: resolvedData.email || user.email || '',
                         emailVerified: !!(user.emailVerified),
-                        joinedDate: cloudData.joinedDate || 'Today',
-                        joinedTimestamp: cloudData.joinedTimestamp || Date.now(),
-                        avatar: cloudData.avatar || '👑',
-                        avatarUrl: cloudData.avatarUrl || user.photoURL || '',
-                        rating: Number(cloudData.rating) || 1200,
+                        joinedDate: resolvedData.joinedDate || 'Today',
+                        joinedTimestamp: resolvedData.joinedTimestamp || Date.now(),
+                        avatar: resolvedData.avatar || '👑',
+                        avatarUrl: resolvedData.avatarUrl || user.photoURL || '',
+                        rating: Number(resolvedData.rating) || 1200,
                         points: serverPts,
                         matches: serverMatches,
                         wins: serverWins,
                         losses: serverLosses,
                         draws: serverDraws,
-                        currentStreak: Math.max(0, Number(cloudData.currentStreak) || 0),
-                        bestStreak: Math.max(0, Number(cloudData.bestStreak) || 0),
+                        currentStreak: Math.max(0, Number(resolvedData.currentStreak) || 0),
+                        bestStreak: Math.max(0, Number(resolvedData.bestStreak) || 0),
                         puzzles: serverPuzzles,
-                        botRecords: cloudBots
+                        botRecords: cloudBots,
+                        lastLoginDate: resolvedData.lastLoginDate || '',
+                        loginStreak: Number(resolvedData.loginStreak) || 0
                     };
 
                     if (typeof setActiveAccount === 'function') {
@@ -8425,15 +8677,22 @@ window.addEventListener('DOMContentLoaded', () => {
                         else db.push(syncedAcc);
                         if (typeof saveAccountsDB === 'function') saveAccountsDB(db);
                         isResettingToGuest = true;
-                        setActiveAccount(syncedAcc);
+                        setActiveAccount(syncedAcc, { skipCloudSave: true });
                         isResettingToGuest = false;
+                    }
+                    // Dismiss auth modal on session restore or newly switched account (never flash over an active session)
+                    const authModalEl = document.getElementById('auth-modal');
+                    if (authModalEl && (!userOpenedAuthModalManually || prevUid !== user.uid)) {
+                        userOpenedAuthModalManually = false;
+                        authModalEl.classList.add('hidden');
+                        syncNativeBannerAds(currentTab);
                     }
                     await syncDailyPuzzlesFromCloud();
                     if (typeof fbLoadMatchHistory === 'function') {
                         try {
                             const cloudMatches = await fbLoadMatchHistory(user.uid, 20);
+                            const histKey = getMatchHistoryStorageKey();
                             if (Array.isArray(cloudMatches) && cloudMatches.length > 0) {
-                                const histKey = getMatchHistoryStorageKey();
                                 const existingLocal = JSON.parse(localStorage.getItem(histKey) || '[]');
                                 const seenIds = new Set();
                                 const merged = [];
@@ -8449,15 +8708,18 @@ window.addEventListener('DOMContentLoaded', () => {
                             }
                         } catch (matchSyncErr) {}
                     }
-                    const needsCloudRepair = (
-                        cloudData.emailVerified !== (user.emailVerified === true) ||
-                        !cloudData.showName ||
-                        cloudData.showName === 'Guest Player' ||
-                        typeof cloudData.points !== 'number'
-                    );
-                    if (needsCloudRepair && typeof fbSaveProfile === 'function') {
-                        await fbSaveProfile({ ...playerProfile, ...syncedAcc, name: syncedAcc.showName });
+                    if (cloudData) {
+                        const needsCloudRepair = (
+                            cloudData.emailVerified !== (user.emailVerified === true) ||
+                            !cloudData.showName ||
+                            cloudData.showName === 'Guest Player' ||
+                            typeof cloudData.points !== 'number'
+                        );
+                        if (needsCloudRepair && typeof fbSaveProfile === 'function') {
+                            await fbSaveProfile({ ...playerProfile, ...syncedAcc, name: syncedAcc.showName });
+                        }
                     }
+                    checkDailyLoginStreak(resolvedData);
                     updateProfileUI();
                     renderMainMenuUI();
                     renderSettingsUI();
@@ -8467,6 +8729,19 @@ window.addEventListener('DOMContentLoaded', () => {
                 console.warn('Auth session leaderboard sync warning:', authSyncErr);
             }
         });
+        // Fallback guard if Firebase Auth listener neither fires nor resolves on offline/blocked startup
+        if (hasFirebaseRuntimeForBoot) {
+            setTimeout(() => {
+                if (initialAuthHandled) return;
+                initialAuthHandled = true;
+                if (typeof getAuthoritativeUserUid === 'function' && getAuthoritativeUserUid()) return;
+                checkDailyLoginStreak();
+                if (localStorage.getItem(GUEST_MODE_FLAG_KEY) !== '1' && !getActiveAccount() && hasValidLegalConsent()) {
+                    const hasAccounts = getAccountsDB().length > 0;
+                    openAuthModal(hasAccounts ? 'login' : 'register');
+                }
+            }, 2500);
+        }
     }
 
     // Re-check Mandatory App Update when app returns to foreground / network reconnects
@@ -8604,6 +8879,10 @@ window.addEventListener('DOMContentLoaded', () => {
         if (mySub) mySub.textContent = playerProfile.userId ? `@${playerProfile.userId}` : 'Online Player';
 
         // Top bar ALWAYS shows ONLY opponent's info (never local user's profile)
+        const oppSide = mySide === 'white' ? 'black' : 'white';
+        if (initialOppObj && initialOppObj.name) {
+            playerNames[oppSide] = initialOppObj.name;
+        }
         const updateOppUI = (oppData, connStatusText = 'Connected 🟢') => {
             const oppTag = document.getElementById('opponent-name-tag');
             const oppSub = document.getElementById('opponent-sub-tag');
@@ -9198,12 +9477,13 @@ window.addEventListener('DOMContentLoaded', () => {
 
     // Check for Google Sign-In Redirect Result (when returning from Google account picker)
     if (typeof fbCheckGoogleRedirectResult === 'function' && isFirebaseReady) {
-        fbCheckGoogleRedirectResult(playerProfile && !playerProfile.userId ? { ...playerProfile } : null)
+        fbCheckGoogleRedirectResult(null)
             .then(res => {
                 if (res && res.user) {
                     const p = res.profileData || {};
                     const uEmail = res.user.email || '';
                     const acc = {
+                        firebaseUid: res.user.uid || '',
                         userId: p.userId || (uEmail ? uEmail.split('@')[0] : 'player'),
                         showName: p.showName || res.user.displayName || 'Electro Player',
                         email: uEmail,
