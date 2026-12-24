@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=62">
+    <link rel="stylesheet" href="styles.css?v=63">
     <!-- PWA Manifest link -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
@@ -17,11 +17,13 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <script>
-        // Instant platform detection: Android / Mobile vs PC
+        // Instant platform detection: Native Android WebView vs Web Browser (desktop or mobile)
         (function() {
             var ua = navigator.userAgent || '';
-            var isAndroid = !!window.AndroidBridge || /Android/i.test(ua);
+            var isNativeAndroid = !!window.AndroidBridge || location.protocol === 'file:';
+            var isAndroid = isNativeAndroid || /Android/i.test(ua);
             var isMobile = isAndroid || /iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini|Mobi/i.test(ua) || (navigator.maxTouchPoints > 1 && window.innerWidth <= 1024);
+            if (isNativeAndroid) document.documentElement.classList.add('is-native-android');
             if (isAndroid) document.documentElement.classList.add('is-android');
             if (isMobile) document.documentElement.classList.add('is-mobile');
             if (!isMobile) document.documentElement.classList.add('is-pc');
@@ -1457,11 +1459,11 @@
     <!-- WHAT'S NEW AFTER UPDATE MODAL (SHOWN ONCE PER VERSION) -->
     <div class="modal-overlay hidden" id="whats-new-modal" style="z-index: 9997;">
         <div class="modal-card" style="max-width:420px;">
-            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.14 ⚡</h2>
+            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.15 ⚡</h2>
             <p class="modal-sub" style="text-align:center;">Latest improvements &amp; fixes</p>
             <ul style="font-size:0.84rem; color:#e2e8f0; line-height:1.6; padding-left:18px; margin:10px 0 16px;">
-                <li><b>Stale Room &amp; Disconnect Hardening:</b> Automatic expiration of stale/abandoned rooms, beacon unload tracking so ended rooms never auto-reconnect hours later, and immediate board lock when any match finishes or an opponent leaves.</li>
-                <li><b>Online Controls &amp; Cloud Match Ledger:</b> Hidden Undo control in Online Friend mode, atomic transaction-backed match history &amp; leaderboard synchronization for both players, and hardened FIDE pawn-capture guards.</li>
+                <li><b>Platform-Separated Update System:</b> Independent Web vs Android minimum-version checks, reliable Web cache-busting reloads, and native Play Store routing without 404 redirects.</li>
+                <li><b>Hardened Online Friend Multiplayer:</b> Server-fresh room validation, transaction-safe stale/grace expiry, failed-move recovery &amp; resync, Android resume unpause fix, and atomic stats sync.</li>
             </ul>
             <button type="button" class="start-btn" id="whats-new-close-btn" style="width:100%;">AWESOME! ⚡</button>
         </div>
@@ -1474,11 +1476,11 @@
             <h2 class="glow-text" id="mandatory-update-title">UPDATE REQUIRED</h2>
             <p class="modal-sub" id="mandatory-update-desc" style="margin-bottom: 12px;">A newer version of Electro King Chess is required to continue playing.</p>
             <div class="mandatory-version-box">
-                <div><span>Installed:</span> <strong id="mandatory-cur-ver">v2.0.14</strong></div>
-                <div><span>Required:</span> <strong id="mandatory-min-ver">v2.0.14</strong></div>
+                <div><span>Installed:</span> <strong id="mandatory-cur-ver">v2.0.15</strong></div>
+                <div><span>Required:</span> <strong id="mandatory-min-ver">v2.0.15</strong></div>
             </div>
             <button type="button" class="start-btn" id="mandatory-update-action-btn" style="width: 100%; margin-top: 14px;">UPDATE NOW ⚡</button>
-            <a href="https://play.google.com/store/apps/details?id=com.electroking.chess" target="_blank" rel="noopener noreferrer" id="mandatory-play-link" class="mandatory-secondary-link">Open on Google Play</a>
+            <a href="https://play.google.com/store/apps/details?id=com.electroking.chess" target="_blank" rel="noopener noreferrer" id="mandatory-play-link" class="mandatory-secondary-link hidden">Open on Google Play</a>
         </div>
     </div>
 
@@ -1490,9 +1492,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
-    <script src="firebase-service.js?v=62"></script>
+    <script src="firebase-service.js?v=63"></script>
 
-    <script src="game.js?v=62"></script>
+    <script src="game.js?v=63"></script>
     <script>
         // Service Worker registration for PWA (skip & clean up on localhost dev servers)
         if ('serviceWorker' in navigator) {

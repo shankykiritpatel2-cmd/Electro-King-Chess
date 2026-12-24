@@ -92,23 +92,47 @@ function getAccessTokenFromLocalFirebaseCli() {
     return token;
 }
 
-async function patchFirestoreMinVersion(accessToken, version, sourceLabel) {
+async function patchFirestoreMinVersion(accessToken, version, sourceLabel, platform = 'web') {
     const docUrl = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/appConfig/settings`;
-    const body = {
-        fields: {
-            minVersion: { stringValue: version },
-            updatedAt: { timestampValue: new Date().toISOString() },
-            releaseSource: { stringValue: sourceLabel }
-        }
+    const curRes = await fetch(`${docUrl}?t=${Date.now()}`, {
+        headers: { 'Authorization': `Bearer ${accessToken}` },
+        cache: 'no-store'
+    }).catch(() => null);
+    const curJson = curRes && curRes.ok ? await curRes.json().catch(() => null) : null;
+    const prevFields = (curJson && curJson.fields) ? curJson.fields : {};
+
+    const nextFields = {
+        updatedAt: { timestampValue: new Date().toISOString() },
+        releaseSource: { stringValue: sourceLabel }
     };
-    // Full document PUT/PATCH without updateMask removes any legacy malformed keys such as "minVersion "
+    const safeMinVer = (prevFields.minVersion && prevFields.minVersion.stringValue) || version;
+    const safeMinAndroid = (prevFields.minAndroidVersion && prevFields.minAndroidVersion.stringValue) || safeMinVer;
+    const safeMinWeb = (prevFields.minWebVersion && prevFields.minWebVersion.stringValue) || version;
+
+    if (platform === 'web') {
+        nextFields.minWebVersion = { stringValue: version };
+        nextFields.minAndroidVersion = { stringValue: safeMinAndroid };
+        nextFields.minVersion = { stringValue: safeMinVer };
+    } else if (platform === 'android') {
+        nextFields.minAndroidVersion = { stringValue: version };
+        nextFields.minVersion = { stringValue: version };
+        nextFields.minWebVersion = { stringValue: safeMinWeb };
+    } else {
+        nextFields.minWebVersion = { stringValue: version };
+        nextFields.minAndroidVersion = { stringValue: version };
+        nextFields.minVersion = { stringValue: version };
+    }
+    if (prevFields.androidUpdateUrl) nextFields.androidUpdateUrl = prevFields.androidUpdateUrl;
+    if (prevFields.playStoreUrl) nextFields.playStoreUrl = prevFields.playStoreUrl;
+
+    // Full document PATCH without updateMask removes legacy malformed keys such as "minVersion "
     const patchRes = await fetch(docUrl, {
         method: 'PATCH',
         headers: {
             'Authorization': `Bearer ${accessToken}`,
             'Content-Type': 'application/json'
         },
-        body: JSON.stringify(body)
+        body: JSON.stringify({ fields: nextFields })
     });
     const patchJson = await patchRes.json();
     if (!patchRes.ok) {
@@ -117,9 +141,10 @@ async function patchFirestoreMinVersion(accessToken, version, sourceLabel) {
     // Verify canonical readback
     const verifyRes = await fetch(`${docUrl}?t=${Date.now()}`, { cache: 'no-store' });
     const verifyJson = await verifyRes.json();
-    const readBack = verifyJson && verifyJson.fields && verifyJson.fields.minVersion && verifyJson.fields.minVersion.stringValue;
+    const expectedKey = platform === 'android' ? 'minAndroidVersion' : 'minWebVersion';
+    const readBack = verifyJson && verifyJson.fields && verifyJson.fields[expectedKey] && verifyJson.fields[expectedKey].stringValue;
     if (readBack !== version) {
-        throw new Error(`Verification mismatch: expected minVersion=${version}, got ${readBack}`);
+        throw new Error(`Verification mismatch: expected ${expectedKey}=${version}, got ${readBack}`);
     }
     return verifyJson;
 }
@@ -128,17 +153,24 @@ async function main() {
     const args = process.argv.slice(2);
     const dryRun = args.includes('--dry-run');
     const allowLocalCli = args.includes('--allow-local-cli');
+    const platArgIdx = args.indexOf('--platform');
+    const platform = (platArgIdx !== -1 && args[platArgIdx + 1])
+        ? String(args[platArgIdx + 1]).trim().toLowerCase()
+        : 'web';
     const verArgIdx = args.indexOf('--version');
     const targetVersion = (verArgIdx !== -1 && args[verArgIdx + 1])
         ? String(args[verArgIdx + 1]).trim()
         : readReleasedVersions();
 
+    if (!['web', 'android', 'all'].includes(platform)) {
+        throw new Error(`Invalid --platform "${platform}" (expected web, android, or all)`);
+    }
     if (!/^\d+\.\d+\.\d+$/.test(targetVersion)) {
         throw new Error(`Invalid semantic target version: "${targetVersion}"`);
     }
 
     if (dryRun) {
-        console.log(`[dry-run] Would sync Firestore appConfig/settings.minVersion = "${targetVersion}" for project "${PROJECT_ID}"`);
+        console.log(`[dry-run] Would sync Firestore appConfig/settings (${platform}) = "${targetVersion}" for project "${PROJECT_ID}"`);
         return;
     }
 
@@ -154,8 +186,8 @@ async function main() {
         return;
     }
 
-    await patchFirestoreMinVersion(accessToken, targetVersion, sourceLabel);
-    console.log(`✅ Firestore appConfig/settings.minVersion verified at "${targetVersion}" (${sourceLabel})`);
+    await patchFirestoreMinVersion(accessToken, targetVersion, sourceLabel, platform);
+    console.log(`✅ Firestore appConfig/settings (${platform}) verified at "${targetVersion}" (${sourceLabel})`);
 }
 
 if (require.main === module) {

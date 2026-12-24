@@ -142,6 +142,18 @@ public class MainActivity extends AppCompatActivity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                try {
+                    android.net.Uri uri = request != null ? request.getUrl() : null;
+                    if (uri != null) {
+                        String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
+                        String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
+                        if ("market".equals(scheme) || "play.google.com".equals(host)) {
+                            openExternalStoreUri(uri.toString(), null);
+                            return true;
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
                 return false;
             }
 
@@ -319,8 +331,51 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public String getAppVersion() {
+            try {
+                android.content.pm.PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+                return pInfo != null && pInfo.versionName != null ? pInfo.versionName : "";
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void openStoreListing(String fallbackUrl) {
+            runOnUiThread(() -> {
+                String pkg = getPackageName();
+                String safeFallback = (fallbackUrl != null && !fallbackUrl.trim().isEmpty())
+                        ? fallbackUrl.trim()
+                        : ("https://play.google.com/store/apps/details?id=" + pkg);
+                openExternalStoreUri("market://details?id=" + pkg, safeFallback);
+            });
+        }
+
+        @JavascriptInterface
         public void exitApp() {
             runOnUiThread(() -> finishAffinity());
+        }
+    }
+
+    private void openExternalStoreUri(String primaryUri, String fallbackUri) {
+        try {
+            Intent marketIntent = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(primaryUri));
+            if (primaryUri != null && primaryUri.startsWith("market://")) {
+                marketIntent.setPackage("com.android.vending");
+            }
+            marketIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(marketIntent);
+            return;
+        } catch (Exception ignored) {
+        }
+        String secondary = (fallbackUri != null && !fallbackUri.isEmpty())
+                ? fallbackUri
+                : ("https://play.google.com/store/apps/details?id=" + getPackageName());
+        try {
+            Intent webIntent = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(secondary));
+            webIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(webIntent);
+        } catch (Exception ignored) {
         }
     }
 

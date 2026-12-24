@@ -427,8 +427,27 @@ let mandatoryUpdateRequired = false;
 let mandatoryMinVersion = null;
 let mandatoryUpdateCheckPromise = null;
 let appConfigUnsubscribe = null;
-const APP_RELEASE_VERSION = '2.0.14';
+const APP_RELEASE_VERSION = '2.0.15';
 const ACTIVE_ONLINE_ROOM_STORAGE_KEY = 'electro_active_online_room';
+let mandatoryAndroidUpdateUrl = '';
+
+function isNativeAndroidRuntime() {
+    try {
+        if (typeof window !== 'undefined' && window.AndroidBridge) return true;
+        if (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') return true;
+    } catch (e) {}
+    return false;
+}
+
+function getInstalledPlatformVersion() {
+    if (isNativeAndroidRuntime() && typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.getAppVersion === 'function') {
+        try {
+            const nativeVer = String(window.AndroidBridge.getAppVersion() || '').trim().replace(/^v/i, '');
+            if (parseSemverTuple(nativeVer)) return nativeVer;
+        } catch (e) {}
+    }
+    return APP_RELEASE_VERSION;
+}
 
 function parseSemverTuple(verStr) {
     if (verStr === null || verStr === undefined) return null;
@@ -450,16 +469,34 @@ function compareSemver(verA, verB) {
     return 0;
 }
 
-function extractMinVersionFromConfig(data) {
+function extractMinVersionFromConfig(data, isAndroid = isNativeAndroidRuntime()) {
     if (!data || typeof data !== 'object') return null;
-    for (const [key, val] of Object.entries(data)) {
-        if (String(key).trim() === 'minVersion' && val !== null && val !== undefined) {
-            const raw = (typeof val === 'object' && val.stringValue !== undefined) ? val.stringValue : val;
-            const trimmed = String(raw).trim().replace(/^v/i, '');
-            if (parseSemverTuple(trimmed)) return trimmed;
+    const readKey = (targetKey) => {
+        for (const [key, val] of Object.entries(data)) {
+            if (String(key).trim() === targetKey && val !== null && val !== undefined) {
+                const raw = (typeof val === 'object' && val.stringValue !== undefined) ? val.stringValue : val;
+                const trimmed = String(raw).trim().replace(/^v/i, '');
+                if (parseSemverTuple(trimmed)) return trimmed;
+            }
+        }
+        return null;
+    };
+    const platformKey = isAndroid ? 'minAndroidVersion' : 'minWebVersion';
+    return readKey(platformKey) || readKey('minVersion');
+}
+
+function extractAndroidUpdateUrlFromConfig(data) {
+    if (!data || typeof data !== 'object') return '';
+    for (const targetKey of ['androidUpdateUrl', 'playStoreUrl']) {
+        for (const [key, val] of Object.entries(data)) {
+            if (String(key).trim() === targetKey && val !== null && val !== undefined) {
+                const raw = (typeof val === 'object' && val.stringValue !== undefined) ? val.stringValue : val;
+                const trimmed = String(raw).trim();
+                if (/^https?:\/\/|^market:\/\//i.test(trimmed)) return trimmed;
+            }
         }
     }
-    return null;
+    return '';
 }
 
 function evaluateMandatoryUpdate(installedVersion, minVersion) {
@@ -484,29 +521,36 @@ function showMandatoryUpdateModal(installedVer, requiredVer) {
     const actionBtn = document.getElementById('mandatory-update-action-btn');
     const playLink = document.getElementById('mandatory-play-link');
 
-    if (curEl) curEl.textContent = `v${installedVer || APP_RELEASE_VERSION}`;
-    if (minEl) minEl.textContent = `v${requiredVer || mandatoryMinVersion || APP_RELEASE_VERSION}`;
+    const localVer = installedVer || getInstalledPlatformVersion();
+    const targetVer = requiredVer || mandatoryMinVersion || localVer;
+    if (curEl) curEl.textContent = `v${localVer}`;
+    if (minEl) minEl.textContent = `v${targetVer}`;
 
-    const isAndroidApp = !!(window.AndroidBridge || document.documentElement.classList.contains('is-android'));
+    const isAndroidApp = isNativeAndroidRuntime();
+    const storeUrl = mandatoryAndroidUpdateUrl || 'https://play.google.com/store/apps/details?id=com.electroking.chess';
     if (descEl) {
         descEl.textContent = isAndroidApp
-            ? `Your app version (v${installedVer || APP_RELEASE_VERSION}) is older than the required v${requiredVer}. Update on Google Play to continue playing.`
-            : `Your Electro King version (v${installedVer || APP_RELEASE_VERSION}) is older than the required v${requiredVer}. Reload to update to the latest version and continue playing.`;
+            ? `Your Android app (v${localVer}) is older than the required v${targetVer}. Update on Google Play to continue playing.`
+            : `Your Web session (v${localVer}) is cached behind the latest v${targetVer} release. Reload to load the latest website version.`;
     }
     if (actionBtn) {
-        actionBtn.textContent = isAndroidApp ? 'Update on Google Play ⚡' : 'Update App Now 🔄';
+        actionBtn.disabled = false;
+        actionBtn.textContent = isAndroidApp ? 'Update on Google Play ⚡' : 'Reload Latest Website 🔄';
         actionBtn.onclick = async () => {
-            const targetUrl = 'https://play.google.com/store/apps/details?id=com.electroking.chess';
             if (isAndroidApp) {
+                if (window.AndroidBridge && typeof window.AndroidBridge.openStoreListing === 'function') {
+                    window.AndroidBridge.openStoreListing(storeUrl);
+                    return;
+                }
                 try {
-                    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+                    window.open(storeUrl, '_blank', 'noopener,noreferrer');
                 } catch (err) {
-                    window.location.href = targetUrl;
+                    window.location.href = storeUrl;
                 }
                 return;
             }
             actionBtn.disabled = true;
-            actionBtn.textContent = 'Updating... ⏳';
+            actionBtn.textContent = 'Updating Website... ⏳';
             try {
                 if ('serviceWorker' in navigator) {
                     const regs = await navigator.serviceWorker.getRegistrations();
@@ -522,7 +566,8 @@ function showMandatoryUpdateModal(installedVer, requiredVer) {
         };
     }
     if (playLink) {
-        playLink.classList.toggle('hidden', isAndroidApp);
+        playLink.href = storeUrl;
+        playLink.classList.toggle('hidden', !isAndroidApp);
     }
 
     if (typeof pauseGame === 'function') pauseGame();
@@ -539,8 +584,12 @@ async function fetchFreshMinVersionWithRetries(maxAttempts = 3) {
                 const snap = await fbDb.collection('appConfig').doc('settings').get({ source: 'server' });
                 if (snap && snap.exists) cfgData = snap.data();
             }
-            const parsedMin = extractMinVersionFromConfig(cfgData);
-            if (parsedMin) return parsedMin;
+            if (cfgData && typeof cfgData === 'object') {
+                const urlOverride = extractAndroidUpdateUrlFromConfig(cfgData);
+                if (urlOverride) mandatoryAndroidUpdateUrl = urlOverride;
+                const parsedMin = extractMinVersionFromConfig(cfgData);
+                if (parsedMin) return parsedMin;
+            }
         } catch (err) {
             if (attempt < maxAttempts) {
                 await new Promise(resolve => setTimeout(resolve, attempt * 600));
@@ -550,9 +599,18 @@ async function fetchFreshMinVersionWithRetries(maxAttempts = 3) {
     return null;
 }
 
-function applyMandatoryVersionEvaluation(minVer) {
+function applyMandatoryVersionEvaluation(cfgOrVer) {
+    if (!cfgOrVer) return false;
+    if (typeof cfgOrVer === 'object') {
+        const urlOverride = extractAndroidUpdateUrlFromConfig(cfgOrVer);
+        if (urlOverride) mandatoryAndroidUpdateUrl = urlOverride;
+    }
+    const minVer = typeof cfgOrVer === 'string'
+        ? extractMinVersionFromConfig({ minVersion: cfgOrVer })
+        : extractMinVersionFromConfig(cfgOrVer);
     if (!minVer) return false;
-    const res = evaluateMandatoryUpdate(APP_RELEASE_VERSION, minVer);
+    const installedVer = getInstalledPlatformVersion();
+    const res = evaluateMandatoryUpdate(installedVer, minVer);
     if (res.needsUpdate) {
         mandatoryUpdateRequired = true;
         mandatoryMinVersion = res.minVersion;
@@ -570,8 +628,7 @@ function ensureMandatoryUpdateRealtimeListener() {
     if (appConfigUnsubscribe || typeof fbListenAppConfigSettings !== 'function') return;
     if (typeof isFirebaseReady === 'undefined' || !isFirebaseReady) return;
     appConfigUnsubscribe = fbListenAppConfigSettings((cfgData) => {
-        const minVer = extractMinVersionFromConfig(cfgData);
-        if (minVer) applyMandatoryVersionEvaluation(minVer);
+        if (cfgData) applyMandatoryVersionEvaluation(cfgData);
     });
 }
 
@@ -1283,7 +1340,7 @@ function lockFinishedBoardUI() {
     updateHUD();
 }
 
-function concludeMatchAsDraw(message) {
+function concludeMatchAsDraw(message, skipOnlineRoomLeave = false) {
     if (isGameOver) return;
     pendingAiDrawOffer = false;
     clearActiveHint(false);
@@ -1293,7 +1350,7 @@ function concludeMatchAsDraw(message) {
         onlineRoomStatus = 'draw';
         if (typeof saveActiveOnlineRoomSession === 'function') saveActiveOnlineRoomSession(null);
         if (typeof hideOnlineCopyBar === 'function') hideOnlineCopyBar();
-        if (typeof fbLeaveOnlineRoom === 'function') fbLeaveOnlineRoom(onlineRoomCode, 'draw', 'finished');
+        if (!skipOnlineRoomLeave && typeof fbLeaveOnlineRoom === 'function') fbLeaveOnlineRoom(onlineRoomCode, 'draw', 'finished');
     }
     lockFinishedBoardUI();
     const oppName = getOpponentNameForHistory();
@@ -1840,7 +1897,7 @@ function drawBoardSnapshot(snapBoard, snapLastMove, snapTurn) {
 
 function handle2PlayerSquareClick(r, c) {
     if (mandatoryUpdateRequired) {
-        showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+        showMandatoryUpdateModal(getInstalledPlatformVersion(), mandatoryMinVersion);
         return;
     }
     if (isGameOver || isGamePaused || !isMatchActive || replayIndex !== -1) {
@@ -1858,6 +1915,9 @@ function handle2PlayerSquareClick(r, c) {
     if (gameMode === 'online' && turn !== onlineMySide) {
         selectedSquare = null;
         showToast('⏳ Waiting for opponent\'s move...', 'info', 1500);
+        return;
+    }
+    if (gameMode === 'online' && isOnlineMoveInFlight) {
         return;
     }
     
@@ -1912,6 +1972,7 @@ let onlineHeartbeatInterval = null;
 let onlineDisconnectCheckInterval = null;
 let onlineLastSyncedMoves = 0;
 let onlineRoomStatus = 'idle'; // 'idle', 'waiting', 'active', 'closed', 'abandoned', 'draw', 'finished'
+let isOnlineMoveInFlight = false;
 
 function stopOnlineRoomTimers() {
     if (onlineHeartbeatInterval) {
@@ -1967,6 +2028,7 @@ function leaveAndClearOnlineRoom(reason = 'left') {
     onlineSessionId = '';
     onlineRoomStatus = 'idle';
     onlineLastSyncedMoves = 0;
+    isOnlineMoveInFlight = false;
     saveActiveOnlineRoomSession(null);
     hideOnlineCopyBar();
 
@@ -1999,6 +2061,21 @@ function checkDailyLoginStreak() {
             showToast(`🔥 Daily Login Streak: Day ${streak}! +${bonus} pts`, 'success', 5000);
         }, 1200);
     } catch (e) {}
+}
+
+function popHistorySnapshot() {
+    const curKey = getPositionRepetitionKey(board, turn, getEnPassantTargetFromMove(lastMove));
+    if (positionHistoryCounts[curKey] > 0) positionHistoryCounts[curKey]--;
+    const prev = history.pop();
+    if (!prev) return false;
+    board = prev.board;
+    turn = prev.turn;
+    lastMove = prev.lastMove;
+    captured = prev.captured;
+    clockTimes = prev.clockTimes;
+    halfmoveClock = typeof prev.halfmoveClock === 'number' ? prev.halfmoveClock : 0;
+    if (moveHistoryNotation.length > 0) moveHistoryNotation.pop();
+    return true;
 }
 
 function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = false) {
@@ -2084,11 +2161,11 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
     positionHistoryCounts[currentPosKey] = (positionHistoryCounts[currentPosKey] || 0) + 1;
     const currentRepCount = positionHistoryCounts[currentPosKey];
 
-    if (gameMode === 'online' && !isRemoteOnlineMove && onlineRoomCode && typeof fbSendOnlineMove === 'function') {
-        const plyCount = history.length;
-        onlineLastSyncedMoves = Math.max(onlineLastSyncedMoves, plyCount);
-        fbSendOnlineMove(onlineRoomCode, { from, to, promo: effectivePromo || null }, plyCount, onlineSessionId, onlineMySide);
-    }
+    const plyCount = history.length;
+    const prevRoomCode = onlineRoomCode;
+    const prevSessionId = onlineSessionId;
+    const prevMySide = onlineMySide;
+    const wasOnlineLocalMove = (gameMode === 'online' && !isRemoteOnlineMove && prevRoomCode && typeof fbSendOnlineMove === 'function');
 
     updateHUD();
     draw2PlayerBoard();
@@ -2097,7 +2174,8 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
         audio.check();
         triggerHaptic('check');
     }
-    
+
+    let terminalStateForSync = null;
     const nextLegals = getAllLegalMoves(turn, board);
     if (nextLegals.length === 0) {
         if (isKingInCheck(turn, board)) {
@@ -2105,6 +2183,7 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
             if (typeof stopOnlineRoomTimers === 'function') stopOnlineRoomTimers();
             const winner = turn === 'white' ? 'black' : 'white';
             const winnerName = playerNames[winner];
+            terminalStateForSync = { status: 'finished', winnerSide: winner };
             
             // Defeat Lightning on King's square
             const kingSq = findKing(turn, board);
@@ -2116,7 +2195,7 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
                 onlineRoomStatus = 'finished';
                 saveActiveOnlineRoomSession(null);
                 if (typeof hideOnlineCopyBar === 'function') hideOnlineCopyBar();
-                if (typeof fbLeaveOnlineRoom === 'function') {
+                if (isRemoteOnlineMove && typeof fbLeaveOnlineRoom === 'function') {
                     fbLeaveOnlineRoom(onlineRoomCode, winner, 'finished');
                 }
             }
@@ -2126,27 +2205,69 @@ function execute2PlayerMove(from, to, promoPiece = null, isRemoteOnlineMove = fa
             }, 650);
             onMatchConcluded(isHumanWin ? 'win' : 'loss', oppName, history.length);
         } else {
-            concludeMatchAsDraw('Stalemate! The match ends in a draw.');
+            terminalStateForSync = { status: 'draw', winnerSide: 'draw' };
+            concludeMatchAsDraw('Stalemate! The match ends in a draw.', wasOnlineLocalMove);
         }
-        return true;
-    }
-
-    if (isInsufficientMatingMaterial(board)) {
-        concludeMatchAsDraw('Draw by insufficient mating material! Neither army can force checkmate.');
-        return true;
-    }
-    if (currentRepCount >= 5) {
-        concludeMatchAsDraw('Automatic Draw by fivefold repetition!');
-        return true;
-    }
-    if (halfmoveClock >= 150) {
-        concludeMatchAsDraw('Automatic Draw by the 75-move rule!');
-        return true;
-    }
-    if ((currentRepCount >= 3 || halfmoveClock >= 100) && (history.length - lastClaimableDrawPromptPly >= 4) && (gameMode !== 'ai' || turn === playerSide)) {
+    } else if (isInsufficientMatingMaterial(board)) {
+        terminalStateForSync = { status: 'draw', winnerSide: 'draw' };
+        concludeMatchAsDraw('Draw by insufficient mating material! Neither army can force checkmate.', wasOnlineLocalMove);
+    } else if (currentRepCount >= 5) {
+        terminalStateForSync = { status: 'draw', winnerSide: 'draw' };
+        concludeMatchAsDraw('Automatic Draw by fivefold repetition!', wasOnlineLocalMove);
+    } else if (halfmoveClock >= 150) {
+        terminalStateForSync = { status: 'draw', winnerSide: 'draw' };
+        concludeMatchAsDraw('Automatic Draw by the 75-move rule!', wasOnlineLocalMove);
+    } else if ((currentRepCount >= 3 || halfmoveClock >= 100) && (history.length - lastClaimableDrawPromptPly >= 4) && (gameMode !== 'ai' || turn === playerSide)) {
         lastClaimableDrawPromptPly = history.length;
         const reasonLabel = currentRepCount >= 3 ? 'Threefold repetition' : 'Fifty-move rule';
         showToast(`🤝 ${reasonLabel} reached! You may claim a Draw using the Draw button.`, 'info', 4500);
+    }
+
+    if (wasOnlineLocalMove) {
+        onlineLastSyncedMoves = Math.max(onlineLastSyncedMoves, plyCount);
+        isOnlineMoveInFlight = true;
+        Promise.resolve(fbSendOnlineMove(prevRoomCode, { from, to, promo: effectivePromo || null }, plyCount, prevSessionId, prevMySide, terminalStateForSync))
+            .then(async (txRes) => {
+                if (!txRes || txRes.ok) return;
+                if (onlineRoomCode !== prevRoomCode || onlineSessionId !== prevSessionId) return;
+                const serverRoom = (typeof fbGetOnlineRoom === 'function') ? await fbGetOnlineRoom(prevRoomCode).catch(() => null) : null;
+                if (serverRoom && ['closed', 'abandoned', 'draw', 'finished'].includes(serverRoom.status)) {
+                    stopClock();
+                    stopOnlineRoomTimers();
+                    onlineRoomStatus = serverRoom.status;
+                    saveActiveOnlineRoomSession(null);
+                    hideOnlineCopyBar();
+                    lockFinishedBoardUI();
+                    showToast('⚠️ Match has already ended.', 'info', 3000);
+                    return;
+                }
+                if (!isGameOver && history.length >= plyCount) {
+                    while (history.length >= plyCount) {
+                        if (!popHistorySnapshot()) break;
+                    }
+                    if (serverRoom && Array.isArray(serverRoom.moves) && serverRoom.moves.length > history.length) {
+                        for (let idx = history.length; idx < serverRoom.moves.length; idx++) {
+                            const mv = serverRoom.moves[idx];
+                            if (mv && mv.from && mv.to && !isGameOver) {
+                                execute2PlayerMove(mv.from, mv.to, mv.promo || null, true);
+                            }
+                        }
+                    }
+                    onlineLastSyncedMoves = history.length;
+                    if (typeof renderMoveHistoryChips === 'function') renderMoveHistoryChips();
+                    updateHUD();
+                    draw2PlayerBoard();
+                    showToast('⚠️ Move failed to sync — board restored to match state.', 'warning', 3200);
+                }
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (onlineRoomCode === prevRoomCode) isOnlineMoveInFlight = false;
+            });
+    }
+
+    if (terminalStateForSync) {
+        return true;
     }
     
     if (gameMode === 'ai' && turn === botSide && !isGameOver) {
@@ -2956,6 +3077,9 @@ function updateClockDisplay() {
 
 // Pause and Resume APIs for Android lifecycle and UI
 function pauseGame() {
+    if (gameMode === 'online' && onlineRoomStatus === 'waiting') {
+        return;
+    }
     isGamePaused = true;
     stopClock();
     if (aiMoveTimeout) {
@@ -2963,7 +3087,7 @@ function pauseGame() {
         aiMoveTimeout = null;
     }
     const banner = document.getElementById('turn-message');
-    if (banner && isMatchActive && (currentTab === 'arena' || currentTab === 'battle')) {
+    if (banner && isMatchActive && gameMode !== 'online' && (currentTab === 'arena' || currentTab === 'battle')) {
         banner.textContent = 'Match Paused ⏸️';
     }
     const pIcon = document.getElementById('pause-toggle-icon');
@@ -2989,7 +3113,7 @@ function resumeGame() {
 
 function handleAndroidBack() {
     if (mandatoryUpdateRequired) {
-        showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+        showMandatoryUpdateModal(getInstalledPlatformVersion(), mandatoryMinVersion);
         return true;
     }
     // If an overlay modal is active, close it (never close mandatory update modal)
@@ -3023,12 +3147,16 @@ window.resumeGame = resumeGame;
 // Background tab / screen visibility handler
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-        pauseGame();
+        if (gameMode !== 'online') pauseGame();
         audio.pauseBgm();
     } else {
         audio.resumeBgm();
         if (isMatchActive && !isGameOver && (currentTab === 'arena' || currentTab === 'battle')) {
-            resumeGame();
+            const pModal = document.getElementById('pause-modal');
+            if (!pModal || pModal.classList.contains('hidden')) resumeGame();
+        }
+        if (gameMode === 'online' && onlineRoomCode && onlineRoomStatus === 'active' && !isGameOver && typeof fbMarkOnlineDisconnected === 'function') {
+            fbMarkOnlineDisconnected(onlineRoomCode, onlineMySide, false, onlineSessionId, false);
         }
     }
 });
@@ -3039,6 +3167,15 @@ window.onAndroidBackground = function() {
 
 window.onAndroidForeground = function() {
     audio.resumeBgm();
+    if (isMatchActive && !isGameOver && (currentTab === 'arena' || currentTab === 'battle')) {
+        const pModal = document.getElementById('pause-modal');
+        if (!pModal || pModal.classList.contains('hidden')) {
+            resumeGame();
+        }
+    }
+    if (gameMode === 'online' && onlineRoomCode && onlineRoomStatus === 'active' && !isGameOver && typeof fbMarkOnlineDisconnected === 'function') {
+        fbMarkOnlineDisconnected(onlineRoomCode, onlineMySide, false, onlineSessionId, false);
+    }
     if (typeof enforceMandatoryUpdateCheck === 'function') {
         enforceMandatoryUpdateCheck();
     }
@@ -4851,7 +4988,7 @@ function renderSettingsUI() {
 
 function switchTab(tabId) {
     if (mandatoryUpdateRequired) {
-        showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+        showMandatoryUpdateModal(getInstalledPlatformVersion(), mandatoryMinVersion);
         return;
     }
     currentTab = tabId;
@@ -5136,7 +5273,7 @@ function setupEventListeners() {
     if (homeStartBtn) {
         homeStartBtn.addEventListener('click', () => {
             if (mandatoryUpdateRequired) {
-                showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+                showMandatoryUpdateModal(getInstalledPlatformVersion(), mandatoryMinVersion);
                 return;
             }
             if (modeOnlineBtn && modeOnlineBtn.classList.contains('active')) {
@@ -5202,26 +5339,12 @@ function setupEventListeners() {
             }
             resetStockfishGame();
             
-            const revertOneSnapshot = () => {
-                const curKey = getPositionRepetitionKey(board, turn, getEnPassantTargetFromMove(lastMove));
-                if (positionHistoryCounts[curKey] > 0) positionHistoryCounts[curKey]--;
-                const prev = history.pop();
-                if (!prev) return;
-                board = prev.board;
-                turn = prev.turn;
-                lastMove = prev.lastMove;
-                captured = prev.captured;
-                clockTimes = prev.clockTimes;
-                halfmoveClock = typeof prev.halfmoveClock === 'number' ? prev.halfmoveClock : 0;
-                if (moveHistoryNotation.length > 0) moveHistoryNotation.pop();
-            };
-
             // In vs AI mode: if it's player's turn, undo both AI and player moves
             if (gameMode === 'ai' && history.length >= 2 && turn === playerSide) {
-                revertOneSnapshot();
-                revertOneSnapshot();
+                popHistorySnapshot();
+                popHistorySnapshot();
             } else {
-                revertOneSnapshot();
+                popHistorySnapshot();
             }
             
             renderMoveHistoryChips();
@@ -7037,7 +7160,7 @@ function generateStockfishInfinitePuzzle(callback) {
     window.addEventListener('keydown', (e) => {
         if (mandatoryUpdateRequired) {
             e.preventDefault();
-            showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+            showMandatoryUpdateModal(getInstalledPlatformVersion(), mandatoryMinVersion);
             return;
         }
         // Do not intercept keystrokes if player is typing in an input field
@@ -8693,6 +8816,25 @@ window.addEventListener('DOMContentLoaded', () => {
                     updateHUD();
                 }
 
+                // Always catch up missed server moves BEFORE applying terminal draw/finished/abandoned result modals
+                if (data.status !== 'closed') {
+                    if (Array.isArray(data.moves) && data.moves.length > history.length) {
+                        for (let idx = history.length; idx < data.moves.length; idx++) {
+                            const mv = data.moves[idx];
+                            if (mv && mv.from && mv.to && !isGameOver) {
+                                const okMove = execute2PlayerMove(mv.from, mv.to, mv.promo || null, true);
+                                if (!okMove) break;
+                            }
+                        }
+                        onlineLastSyncedMoves = Math.max(onlineLastSyncedMoves, data.moves.length, Number(data.movesCount) || 0);
+                    } else if (data.movesCount > onlineLastSyncedMoves && data.lastMove) {
+                        onlineLastSyncedMoves = data.movesCount;
+                        if (turn !== onlineMySide) {
+                            execute2PlayerMove(data.lastMove.from, data.lastMove.to, data.lastMove.promo || null, true);
+                        }
+                    }
+                }
+
                 if (data.status === 'draw' && !isGameOver) {
                     stopOnlineRoomTimers();
                     const modalEl = document.getElementById('draw-respond-modal');
@@ -8755,23 +8897,6 @@ window.addEventListener('DOMContentLoaded', () => {
                         onMatchConcluded('loss', getOpponentNameForHistory(), history.length);
                     }
                     return;
-                }
-
-                // Catch up any missed moves (handles reconnects & simultaneous updates seamlessly with FIDE validation)
-                if (Array.isArray(data.moves) && data.moves.length > history.length) {
-                    for (let idx = history.length; idx < data.moves.length; idx++) {
-                        const mv = data.moves[idx];
-                        if (mv && mv.from && mv.to && !isGameOver) {
-                            const okMove = execute2PlayerMove(mv.from, mv.to, mv.promo || null, true);
-                            if (!okMove) break;
-                        }
-                    }
-                    onlineLastSyncedMoves = Math.max(onlineLastSyncedMoves, data.moves.length, Number(data.movesCount) || 0);
-                } else if (data.movesCount > onlineLastSyncedMoves && data.lastMove) {
-                    onlineLastSyncedMoves = data.movesCount;
-                    if (turn !== onlineMySide) {
-                        execute2PlayerMove(data.lastMove.from, data.lastMove.to, data.lastMove.promo || null, true);
-                    }
                 }
 
                 if (data.status === 'finished' && !isGameOver) {
@@ -8851,9 +8976,19 @@ window.addEventListener('DOMContentLoaded', () => {
             if (!isLocalSavedFresh || !savedOnline.code || (savedOnline.mySide !== 'white' && savedOnline.mySide !== 'black')) {
                 saveActiveOnlineRoomSession(null);
             } else {
-                setTimeout(async () => {
+                const runStartupReconnect = async () => {
                     try {
+                        // Wait briefly for Firebase & Auth IndexedDB hydration before checking authorization
+                        const waitStart = Date.now();
+                        while ((typeof isFirebaseReady === 'undefined' || !isFirebaseReady) && Date.now() - waitStart < 3000) {
+                            await new Promise(r => setTimeout(r, 150));
+                        }
                         if (typeof isFirebaseReady === 'undefined' || !isFirebaseReady) return;
+                        if (savedOnline.uid && !getAuthoritativeUserUid()) {
+                            while (!getAuthoritativeUserUid() && Date.now() - waitStart < 3500) {
+                                await new Promise(r => setTimeout(r, 150));
+                            }
+                        }
                         const room = await fbGetOnlineRoom(savedOnline.code);
                         if (!room || room.status !== 'active') {
                             saveActiveOnlineRoomSession(null);
@@ -8892,7 +9027,8 @@ window.addEventListener('DOMContentLoaded', () => {
                         startOnlineMatch(savedOnline.code, savedOnline.mySide, oppObj, oppObj.avatarUrl || '', room);
                         showToast(`🌐 Reconnected to Room #${savedOnline.code}!`, 'success', 3000);
                     } catch (reErr) {}
-                }, 950);
+                };
+                setTimeout(runStartupReconnect, 600);
             }
         }
     } catch (e) {
@@ -8902,7 +9038,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (createRoomBtn) {
         createRoomBtn.addEventListener('click', async () => {
             if (mandatoryUpdateRequired) {
-                showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+                showMandatoryUpdateModal(getInstalledPlatformVersion(), mandatoryMinVersion);
                 return;
             }
             try {
@@ -8932,7 +9068,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (joinRoomBtn) {
         joinRoomBtn.addEventListener('click', async () => {
             if (mandatoryUpdateRequired) {
-                showMandatoryUpdateModal(APP_RELEASE_VERSION, mandatoryMinVersion);
+                showMandatoryUpdateModal(getInstalledPlatformVersion(), mandatoryMinVersion);
                 return;
             }
             const code = roomCodeInput ? roomCodeInput.value.trim() : '';

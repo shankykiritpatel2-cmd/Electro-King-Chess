@@ -1,4 +1,4 @@
-const CACHE_NAME = 'electro-king-v222';
+const CACHE_NAME = 'electro-king-v223';
 const ASSETS = [
   './',
   './index.html',
@@ -50,13 +50,16 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Fetch Event - Network First with safe Cache Fallback (never return undefined)
+// Fetch Event - Network First bypassing HTTP cache for core code/HTML with safe Cache Fallback
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin)) {
     return;
   }
+  const urlPath = new URL(e.request.url).pathname;
+  const isCodeOrHtml = urlPath.endsWith('/') || /\.(html|js|css|json)$/i.test(urlPath);
+  const netReq = isCodeOrHtml ? new Request(e.request, { cache: 'no-store' }) : e.request;
   e.respondWith(
-    fetch(e.request).then((response) => {
+    fetch(netReq).then((response) => {
       if (response && response.status === 200) {
         const responseClone = response.clone();
         caches.open(CACHE_NAME).then((cache) => {
