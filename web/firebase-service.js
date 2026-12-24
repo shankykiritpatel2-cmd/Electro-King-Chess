@@ -236,40 +236,43 @@ async function fbRegisterWithEmail(email, password, displayName, userId, guestSn
     }
 
     // 2. Create Email+Password account (supports Gmail, Outlook, Hotmail, Live, Yahoo, or any provider)
-    const userCredential = await fbAuth.createUserWithEmailAndPassword(email, password);
-    const user = userCredential.user;
-
-    // 3. Update Firebase Auth Profile
-    await user.updateProfile({ displayName: displayName });
-
-    // 4. Send Genuine Email Verification
+    if (typeof window !== 'undefined') window._fbRegistrationInProgress = true;
     try {
-        await user.sendEmailVerification();
-        console.log('📧 Genuine verification email sent to ' + email);
-    } catch (e) {
-        console.warn('Email verification send warning:', e);
+        const userCredential = await fbAuth.createUserWithEmailAndPassword(email, password);
+        const user = userCredential.user;
+
+        // 3. Initialize Profile Document & Username Registry in Cloud Firestore immediately before async verification email
+        const profileData = buildNewProfileData(user.uid, {
+            userId: cleanUserId,
+            showName: displayName,
+            email: email,
+            emailVerified: user.emailVerified
+        }, guestSnapshot);
+
+        if (fbDb) {
+            await fbDb.collection('users').doc(user.uid).set(profileData);
+            await fbDb.collection('usernames').doc(cleanUserId).set({
+                uid: user.uid,
+                email: email.toLowerCase(),
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            await fbSyncLeaderboardEntry(user.uid, profileData);
+        }
+
+        // 4. Update Firebase Auth Profile & Send Genuine Email Verification
+        await user.updateProfile({ displayName: displayName }).catch(() => {});
+        try {
+            await user.sendEmailVerification();
+            console.log('📧 Genuine verification email sent to ' + email);
+        } catch (e) {
+            console.warn('Email verification send warning:', e);
+        }
+
+        fbLogEvent('sign_up', { method: 'email', userId: cleanUserId });
+        return { user, profileData };
+    } finally {
+        if (typeof window !== 'undefined') window._fbRegistrationInProgress = false;
     }
-
-    // 5. Initialize Profile Document in Cloud Firestore (preserving guest progress)
-    const profileData = buildNewProfileData(user.uid, {
-        userId: cleanUserId,
-        showName: displayName,
-        email: email,
-        emailVerified: user.emailVerified
-    }, guestSnapshot);
-
-    if (fbDb) {
-        await fbDb.collection('users').doc(user.uid).set(profileData, { merge: true });
-        await fbDb.collection('usernames').doc(cleanUserId).set({
-            uid: user.uid,
-            email: email.toLowerCase(),
-            createdAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-        await fbSyncLeaderboardEntry(user.uid, profileData);
-    }
-
-    fbLogEvent('sign_up', { method: 'email', userId: cleanUserId });
-    return { user, profileData };
 }
 
 /**
