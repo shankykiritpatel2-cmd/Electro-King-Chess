@@ -561,8 +561,9 @@ function showMandatoryUpdateModal(installedVer, requiredVer) {
                     await Promise.all(keys.map(k => caches.delete(k).catch(() => {})));
                 }
             } catch (e) {}
-            const sep = window.location.search ? '&' : '?';
-            window.location.replace(window.location.pathname + sep + 'update=' + Date.now());
+            const params = new URLSearchParams(window.location.search || '');
+            params.set('update', String(Date.now()));
+            window.location.replace(window.location.pathname + '?' + params.toString());
         };
     }
     if (playLink) {
@@ -8376,7 +8377,7 @@ window.addEventListener('DOMContentLoaded', () => {
             }
             try {
                 let cloudData = typeof fbLoadProfileFromCloud === 'function' ? await fbLoadProfileFromCloud(user.uid) : null;
-                if (!cloudData && typeof syncGoogleUserToFirestore === 'function') {
+                if (!cloudData && !(typeof window !== 'undefined' && window._fbRegistrationInProgress) && typeof syncGoogleUserToFirestore === 'function') {
                     cloudData = await syncGoogleUserToFirestore(user, null);
                 }
                 if (cloudData) {
@@ -8448,7 +8449,13 @@ window.addEventListener('DOMContentLoaded', () => {
                             }
                         } catch (matchSyncErr) {}
                     }
-                    if (typeof fbSaveProfile === 'function') {
+                    const needsCloudRepair = (
+                        cloudData.emailVerified !== (user.emailVerified === true) ||
+                        !cloudData.showName ||
+                        cloudData.showName === 'Guest Player' ||
+                        typeof cloudData.points !== 'number'
+                    );
+                    if (needsCloudRepair && typeof fbSaveProfile === 'function') {
                         await fbSaveProfile({ ...playerProfile, ...syncedAcc, name: syncedAcc.showName });
                     }
                     updateProfileUI();
