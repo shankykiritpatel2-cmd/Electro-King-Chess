@@ -427,9 +427,10 @@ let mandatoryUpdateRequired = false;
 let mandatoryMinVersion = null;
 let mandatoryUpdateCheckPromise = null;
 let appConfigUnsubscribe = null;
-const APP_RELEASE_VERSION = '2.0.17';
+const APP_RELEASE_VERSION = '2.0.18';
 const ACTIVE_ONLINE_ROOM_STORAGE_KEY = 'electro_active_online_room';
 let mandatoryAndroidUpdateUrl = '';
+let dismissedOptionalWebUpdateVer = '';
 
 function isNativeAndroidRuntime() {
     try {
@@ -512,13 +513,43 @@ function evaluateMandatoryUpdate(installedVersion, minVersion) {
     };
 }
 
-function showMandatoryUpdateModal(installedVer, requiredVer) {
+function isWebUpdateMandatoryFromConfig(data, installedVersion) {
+    if (!data || typeof data !== 'object') return false;
+    const readBool = (targetKey) => {
+        for (const [key, val] of Object.entries(data)) {
+            if (String(key).trim() === targetKey && val !== null && val !== undefined) {
+                if (typeof val === 'object' && val.booleanValue !== undefined) return val.booleanValue === true;
+                if (typeof val === 'boolean') return val;
+                return String(val).trim().toLowerCase() === 'true';
+            }
+        }
+        return false;
+    };
+    const readVer = (targetKey) => {
+        for (const [key, val] of Object.entries(data)) {
+            if (String(key).trim() === targetKey && val !== null && val !== undefined) {
+                const raw = (typeof val === 'object' && val.stringValue !== undefined) ? val.stringValue : val;
+                const trimmed = String(raw).trim().replace(/^v/i, '');
+                if (parseSemverTuple(trimmed)) return trimmed;
+            }
+        }
+        return null;
+    };
+    if (readBool('webUpdateMandatory')) return true;
+    const criticalWebVer = readVer('criticalWebVersion');
+    if (criticalWebVer && compareSemver(installedVersion, criticalWebVer) < 0) return true;
+    return false;
+}
+
+function showMandatoryUpdateModal(installedVer, requiredVer, isMandatory = true) {
     const modal = document.getElementById('mandatory-update-modal');
     if (!modal) return;
+    const titleEl = document.getElementById('mandatory-update-title');
     const curEl = document.getElementById('mandatory-cur-ver');
     const minEl = document.getElementById('mandatory-min-ver');
     const descEl = document.getElementById('mandatory-update-desc');
     const actionBtn = document.getElementById('mandatory-update-action-btn');
+    const dismissBtn = document.getElementById('mandatory-update-dismiss-btn');
     const playLink = document.getElementById('mandatory-play-link');
 
     const localVer = installedVer || getInstalledPlatformVersion();
@@ -528,10 +559,17 @@ function showMandatoryUpdateModal(installedVer, requiredVer) {
 
     const isAndroidApp = isNativeAndroidRuntime();
     const storeUrl = mandatoryAndroidUpdateUrl || 'https://play.google.com/store/apps/details?id=com.electroking.chess';
+    if (titleEl) {
+        titleEl.textContent = (isAndroidApp || isMandatory) ? 'UPDATE REQUIRED' : 'UPDATE AVAILABLE ⚡';
+    }
     if (descEl) {
-        descEl.textContent = isAndroidApp
-            ? `Your Android app (v${localVer}) is older than the required v${targetVer}. Update on Google Play to continue playing.`
-            : `Your Web session (v${localVer}) is cached behind the latest v${targetVer} release. Reload to load the latest website version.`;
+        if (isAndroidApp) {
+            descEl.textContent = `Your Android app (v${localVer}) is older than the required v${targetVer}. Update on Google Play to continue playing.`;
+        } else if (isMandatory) {
+            descEl.textContent = `A critical Web update (v${targetVer}) is required for compatibility and security. Reload to load the latest website version.`;
+        } else {
+            descEl.textContent = `A newer version of Electro King Web (v${targetVer}) is available. Reload to get the latest fixes, or continue playing.`;
+        }
     }
     if (actionBtn) {
         actionBtn.disabled = false;
@@ -566,12 +604,21 @@ function showMandatoryUpdateModal(installedVer, requiredVer) {
             window.location.replace(window.location.pathname + '?' + params.toString());
         };
     }
+    if (dismissBtn) {
+        const showOptionalDismiss = !isAndroidApp && !isMandatory;
+        dismissBtn.classList.toggle('hidden', !showOptionalDismiss);
+        dismissBtn.onclick = () => {
+            dismissedOptionalWebUpdateVer = targetVer;
+            try { sessionStorage.setItem('ek_dismissed_web_update_ver', targetVer); } catch (e) {}
+            modal.classList.add('hidden');
+        };
+    }
     if (playLink) {
         playLink.href = storeUrl;
         playLink.classList.toggle('hidden', !isAndroidApp);
     }
 
-    if (typeof pauseGame === 'function') pauseGame();
+    if ((isAndroidApp || isMandatory) && typeof pauseGame === 'function') pauseGame();
     modal.classList.remove('hidden');
 }
 
@@ -588,8 +635,7 @@ async function fetchFreshMinVersionWithRetries(maxAttempts = 3) {
             if (cfgData && typeof cfgData === 'object') {
                 const urlOverride = extractAndroidUpdateUrlFromConfig(cfgData);
                 if (urlOverride) mandatoryAndroidUpdateUrl = urlOverride;
-                const parsedMin = extractMinVersionFromConfig(cfgData);
-                if (parsedMin) return parsedMin;
+                return cfgData;
             }
         } catch (err) {
             if (attempt < maxAttempts) {
@@ -602,7 +648,8 @@ async function fetchFreshMinVersionWithRetries(maxAttempts = 3) {
 
 function applyMandatoryVersionEvaluation(cfgOrVer) {
     if (!cfgOrVer) return false;
-    if (typeof cfgOrVer === 'object') {
+    const isCfgObj = typeof cfgOrVer === 'object';
+    if (isCfgObj) {
         const urlOverride = extractAndroidUpdateUrlFromConfig(cfgOrVer);
         if (urlOverride) mandatoryAndroidUpdateUrl = urlOverride;
     }
@@ -610,13 +657,27 @@ function applyMandatoryVersionEvaluation(cfgOrVer) {
         ? extractMinVersionFromConfig({ minVersion: cfgOrVer })
         : extractMinVersionFromConfig(cfgOrVer);
     if (!minVer) return false;
+    const isAndroidApp = isNativeAndroidRuntime();
     const installedVer = getInstalledPlatformVersion();
     const res = evaluateMandatoryUpdate(installedVer, minVer);
     if (res.needsUpdate) {
-        mandatoryUpdateRequired = true;
+        const isCriticalMandatory = isAndroidApp
+            ? true
+            : (isCfgObj ? isWebUpdateMandatoryFromConfig(cfgOrVer, installedVer) : false);
         mandatoryMinVersion = res.minVersion;
-        showMandatoryUpdateModal(res.installedVersion, res.minVersion);
-        return true;
+        if (isCriticalMandatory) {
+            mandatoryUpdateRequired = true;
+            showMandatoryUpdateModal(res.installedVersion, res.minVersion, true);
+            return true;
+        }
+        // Optional Web Update: never block gameplay; show once per session unless already dismissed
+        mandatoryUpdateRequired = false;
+        let storedDismiss = '';
+        try { storedDismiss = sessionStorage.getItem('ek_dismissed_web_update_ver') || ''; } catch (e) {}
+        if (dismissedOptionalWebUpdateVer !== res.minVersion && storedDismiss !== res.minVersion) {
+            showMandatoryUpdateModal(res.installedVersion, res.minVersion, false);
+        }
+        return false;
     }
     mandatoryUpdateRequired = false;
     mandatoryMinVersion = res.minVersion;
@@ -8416,6 +8477,7 @@ function initFirstLaunchConsent() {
         saveProfile();
 
         modal.classList.add('hidden');
+        syncNativeBannerAds(currentTab);
         showToast('✅ Welcome to ELECTRO KING!', 'success');
         audio.powerup();
 
@@ -8625,6 +8687,14 @@ window.onAdMobRewardEarned = async function(rewardType, amount) {
     showToast(`🎉 +${pts} Bonus Chess Points awarded!`, 'success');
     if (typeof fbLogEvent === 'function') fbLogEvent('rewarded_ad_claim', { type: rewardType || 'points', amount: pts });
     audio.victory();
+};
+
+window.onAdMobRewardClosedWithoutReward = function(rewardType) {
+    if (rewardType === 'extra_puzzle') {
+        showToast('⚠️ Watch the full ad to unlock Bonus Daily Puzzle #6.', 'warning');
+    } else {
+        showToast('⚠️ Ad closed early — bonus points were not granted.', 'info');
+    }
 };
 
 async function syncDailyPuzzlesFromCloud() {
@@ -8996,6 +9066,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     setupEventListeners();
     initFirstLaunchConsent();
+    syncNativeBannerAds(currentTab);
     initWebAdSense();
     init2PlayerBoard();
 

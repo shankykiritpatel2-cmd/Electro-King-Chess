@@ -24,6 +24,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.google.android.gms.ads.AdListener;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.AdSize;
 import com.google.android.gms.ads.AdView;
@@ -43,6 +44,9 @@ public class MainActivity extends AppCompatActivity {
     private static final int RC_SIGN_IN = 9001;
     private static final int RC_SIGN_IN_BASIC = 9003;
     private static final int RC_FILE_CHOOSER = 9002;
+    private static final long BANNER_RETRY_COOLDOWN_MS = 30_000L;
+    private static final long REWARDED_RETRY_COOLDOWN_MS = 10_000L;
+    private static final int MAX_AD_AUTO_RETRIES = 3;
     // Production Google AdMob Ad Unit IDs (Electro King Chess)
     private static final String ADMOB_BANNER_UNIT_ID = "ca-app-pub-1692244874353487/2145115201";
     private static final String ADMOB_REWARDED_UNIT_ID = "ca-app-pub-1692244874353487/4983031537";
@@ -53,6 +57,21 @@ public class MainActivity extends AppCompatActivity {
     private GoogleSignInClient googleSignInClient;
     private GoogleSignInClient googleSignInBasicClient;
     private android.webkit.ValueCallback<android.net.Uri[]> filePathCallback;
+
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable bannerRetryRunnable = () -> requestBannerLoadIfNeeded(true);
+    private final Runnable rewardedRetryRunnable = () -> loadRewardedAd(true);
+    private boolean mobileAdsInitialized = false;
+    private boolean bannerVisibleRequested = false;
+    private boolean bannerLoaded = false;
+    private boolean bannerLoading = false;
+    private long lastBannerLoadAttemptMs = 0L;
+    private int bannerRetryCount = 0;
+    private boolean rewardedLoading = false;
+    private long lastRewardedLoadAttemptMs = 0L;
+    private int rewardedRetryCount = 0;
+    private boolean isActivityResumed = false;
+    private boolean isActivityDestroyed = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -87,11 +106,6 @@ public class MainActivity extends AppCompatActivity {
                 .build();
         googleSignInBasicClient = GoogleSignIn.getClient(this, basicGso);
 
-        // Initialize Google Mobile Ads (AdMob) SDK and preload rewarded ad
-        try {
-            MobileAds.initialize(this, initializationStatus -> loadRewardedAd());
-        } catch (Exception ignored) {}
-
         // Root layout with pure black background (#000000) + WebView + optional bottom AdMob Banner
         LinearLayout rootLayout = new LinearLayout(this);
         rootLayout.setOrientation(LinearLayout.VERTICAL);
@@ -107,12 +121,43 @@ public class MainActivity extends AppCompatActivity {
         bannerAdView.setAdSize(AdSize.BANNER);
         bannerAdView.setAdUnitId(ADMOB_BANNER_UNIT_ID);
         bannerAdView.setBackgroundColor(0xFF000000);
-        bannerAdView.setVisibility(View.VISIBLE);
-        bannerAdView.loadAd(new AdRequest.Builder().build());
+        bannerAdView.setVisibility(View.GONE);
+        bannerAdView.setAdListener(new AdListener() {
+            @Override
+            public void onAdLoaded() {
+                bannerLoaded = true;
+                bannerLoading = false;
+                bannerRetryCount = 0;
+            }
+
+            @Override
+            public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                bannerLoaded = false;
+                bannerLoading = false;
+                if (!isActivityDestroyed && bannerVisibleRequested && isActivityResumed && bannerRetryCount < MAX_AD_AUTO_RETRIES) {
+                    bannerRetryCount++;
+                    long delayMs = 15_000L * bannerRetryCount;
+                    mainHandler.removeCallbacks(bannerRetryRunnable);
+                    mainHandler.postDelayed(bannerRetryRunnable, delayMs);
+                }
+            }
+        });
         LinearLayout.LayoutParams adParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         adParams.gravity = Gravity.CENTER_HORIZONTAL;
         rootLayout.addView(bannerAdView, adParams);
+
+        // Initialize Google Mobile Ads (AdMob) SDK and preload rewarded/banner safely once initialized
+        try {
+            MobileAds.initialize(this, initializationStatus -> mainHandler.post(() -> {
+                if (isActivityDestroyed) return;
+                mobileAdsInitialized = true;
+                loadRewardedAd(false);
+                if (bannerVisibleRequested) {
+                    requestBannerLoadIfNeeded(false);
+                }
+            }));
+        } catch (Exception ignored) {}
 
         setContentView(rootLayout);
 
@@ -281,29 +326,36 @@ public class MainActivity extends AppCompatActivity {
         public void showRewardedAd(String rewardType) {
             runOnUiThread(() -> {
                 if (mRewardedAd != null) {
+                    final boolean[] rewardGranted = { false };
+                    final String safeType = escapeJs(rewardType != null ? rewardType : "points");
                     mRewardedAd.setFullScreenContentCallback(new com.google.android.gms.ads.FullScreenContentCallback() {
                         @Override
                         public void onAdDismissedFullScreenContent() {
                             mRewardedAd = null;
-                            loadRewardedAd();
+                            rewardedRetryCount = 0;
+                            loadRewardedAd(false);
+                            if (!rewardGranted[0] && webView != null) {
+                                String js = String.format("if (typeof window.onAdMobRewardClosedWithoutReward === 'function') window.onAdMobRewardClosedWithoutReward('%s');", safeType);
+                                webView.post(() -> webView.evaluateJavascript(js, null));
+                            }
                         }
 
                         @Override
                         public void onAdFailedToShowFullScreenContent(@NonNull com.google.android.gms.ads.AdError adError) {
                             mRewardedAd = null;
-                            loadRewardedAd();
+                            loadRewardedAd(false);
                             Toast.makeText(MainActivity.this, "Could not display ad. Please try again.", Toast.LENGTH_SHORT).show();
                         }
                     });
                     mRewardedAd.show(MainActivity.this, rewardItem -> {
-                        String safeType = escapeJs(rewardType != null ? rewardType : "points");
+                        rewardGranted[0] = true;
                         String js = String.format("if (typeof window.onAdMobRewardEarned === 'function') window.onAdMobRewardEarned('%s', 50);", safeType);
                         if (webView != null) {
                             webView.post(() -> webView.evaluateJavascript(js, null));
                         }
                     });
                 } else {
-                    loadRewardedAd();
+                    loadRewardedAd(false);
                     Toast.makeText(MainActivity.this, "Rewarded ad is loading. Please try again in a moment.", Toast.LENGTH_SHORT).show();
                 }
             });
@@ -312,11 +364,12 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void showBannerAd() {
             runOnUiThread(() -> {
+                bannerVisibleRequested = true;
                 if (bannerAdView != null) {
                     if (bannerAdView.getVisibility() != View.VISIBLE) {
                         bannerAdView.setVisibility(View.VISIBLE);
-                        bannerAdView.loadAd(new AdRequest.Builder().build());
                     }
+                    requestBannerLoadIfNeeded(false);
                 }
             });
         }
@@ -324,6 +377,8 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void hideBannerAd() {
             runOnUiThread(() -> {
+                bannerVisibleRequested = false;
+                mainHandler.removeCallbacks(bannerRetryRunnable);
                 if (bannerAdView != null) {
                     bannerAdView.setVisibility(View.GONE);
                 }
@@ -379,16 +434,47 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void loadRewardedAd() {
+    private void requestBannerLoadIfNeeded(boolean isRetry) {
+        if (isActivityDestroyed || !mobileAdsInitialized || bannerAdView == null || bannerLoaded || bannerLoading) {
+            return;
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!isRetry && lastBannerLoadAttemptMs > 0L && (now - lastBannerLoadAttemptMs) < BANNER_RETRY_COOLDOWN_MS) {
+            return;
+        }
+        bannerLoading = true;
+        lastBannerLoadAttemptMs = now;
+        bannerAdView.loadAd(new AdRequest.Builder().build());
+    }
+
+    private void loadRewardedAd(boolean isRetry) {
+        if (isActivityDestroyed || !mobileAdsInitialized || mRewardedAd != null || rewardedLoading) {
+            return;
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!isRetry && lastRewardedLoadAttemptMs > 0L && (now - lastRewardedLoadAttemptMs) < REWARDED_RETRY_COOLDOWN_MS) {
+            return;
+        }
+        rewardedLoading = true;
+        lastRewardedLoadAttemptMs = now;
         AdRequest adRequest = new AdRequest.Builder().build();
         RewardedAd.load(this, ADMOB_REWARDED_UNIT_ID, adRequest, new RewardedAdLoadCallback() {
             @Override
             public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                rewardedLoading = false;
                 mRewardedAd = null;
+                if (!isActivityDestroyed && rewardedRetryCount < MAX_AD_AUTO_RETRIES) {
+                    rewardedRetryCount++;
+                    long delayMs = 15_000L * rewardedRetryCount;
+                    mainHandler.removeCallbacks(rewardedRetryRunnable);
+                    mainHandler.postDelayed(rewardedRetryRunnable, delayMs);
+                }
             }
 
             @Override
             public void onAdLoaded(@NonNull RewardedAd rewardedAd) {
+                rewardedLoading = false;
+                rewardedRetryCount = 0;
                 mRewardedAd = rewardedAd;
             }
         });
@@ -554,6 +640,11 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        isActivityResumed = false;
+        mainHandler.removeCallbacks(bannerRetryRunnable);
+        if (bannerAdView != null) {
+            bannerAdView.pause();
+        }
         super.onPause();
         if (webView != null) {
             webView.evaluateJavascript("if (typeof pauseGame === 'function') pauseGame(); if (typeof onAndroidBackground === 'function') onAndroidBackground();", null);
@@ -563,9 +654,31 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        isActivityResumed = true;
+        if (bannerAdView != null) {
+            bannerAdView.resume();
+        }
+        if (bannerVisibleRequested && !bannerLoaded && !bannerLoading) {
+            requestBannerLoadIfNeeded(false);
+        }
+        if (mRewardedAd == null && !rewardedLoading) {
+            loadRewardedAd(false);
+        }
         if (webView != null) {
             webView.evaluateJavascript("if (typeof onAndroidForeground === 'function') onAndroidForeground();", null);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        isActivityDestroyed = true;
+        isActivityResumed = false;
+        mainHandler.removeCallbacksAndMessages(null);
+        if (bannerAdView != null) {
+            bannerAdView.destroy();
+            bannerAdView = null;
+        }
+        super.onDestroy();
     }
 
     @Override

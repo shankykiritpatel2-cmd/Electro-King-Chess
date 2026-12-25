@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=65">
+    <link rel="stylesheet" href="styles.css?v=66">
     <!-- PWA Manifest link -->
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" sizes="48x48" href="assets/launchericon-48x48.png">
@@ -823,7 +823,7 @@
                         <div class="about-details-list">
                             <div class="about-detail-item">
                                 <span>Platform Version</span>
-                                <strong>v2.0.17 (Electro King Edition)</strong>
+                                <strong>v2.0.18 (Electro King Edition)</strong>
                             </div>
                             <div class="about-detail-item">
                                 <span>Creator</span>
@@ -1464,28 +1464,29 @@
     <!-- WHAT'S NEW AFTER UPDATE MODAL (SHOWN ONCE PER VERSION) -->
     <div class="modal-overlay hidden" id="whats-new-modal" style="z-index: 9997;">
         <div class="modal-card" style="max-width:420px;">
-            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.17 ⚡</h2>
-            <p class="modal-sub" style="text-align:center;">Latest security, ranking, AI &amp; tactics improvements</p>
+            <h2 class="glow-text" style="text-align:center;">WHAT'S NEW IN v2.0.18 ⚡</h2>
+            <p class="modal-sub" style="text-align:center;">AdMob reliability, Web update polish &amp; release stability</p>
             <ul style="font-size:0.84rem; color:#e2e8f0; line-height:1.6; padding-left:18px; margin:10px 0 16px;">
-                <li><b>Server-Verified Badges &amp; Strict Auth Isolation:</b> Owner &amp; Verified badges are authorized strictly via server UID allowlists, and async account switches cleanly cancel stale background syncs.</li>
-                <li><b>Competition Leaderboard Ties &amp; Stronger Hard Bot:</b> Multi-tier ranking priority with shared tie ranks and stronger tactical Stockfish configuration for Hard (Titan).</li>
-                <li><b>Circular Hint Steps &amp; Hardened Multiplayer:</b> Equal non-stretching circular hint step buttons (1–3) and board FEN integrity verification in Online Friend matches.</li>
+                <li><b>Reliable Android AdMob Loading:</b> Deduplicated banner &amp; rewarded ad requests, full lifecycle handling, and safe retry backoff with zero duplicate loads.</li>
+                <li><b>Non-Blocking Web Update Prompt:</b> Web updates are now optional with a dismissible reload prompt unless a critical security or compatibility update is flagged.</li>
+                <li><b>Verified v2.0.8–v2.0.18 Core Fixes:</b> White chessboard coordinates, custom Cloud Sync modal, highlighted match hints, and strict Win/Draw/Defeat tracking.</li>
             </ul>
             <button type="button" class="start-btn" id="whats-new-close-btn" style="width:100%;">AWESOME! ⚡</button>
         </div>
     </div>
 
-    <!-- MANDATORY APP UPDATE MODAL (NON-DISMISSIBLE UNTIL UPDATED) -->
+    <!-- APP UPDATE MODAL (MANDATORY ON ANDROID / CRITICAL RELEASES; OPTIONAL ON WEB BY DEFAULT) -->
     <div class="modal-overlay hidden" id="mandatory-update-modal" role="alertdialog" aria-modal="true" aria-labelledby="mandatory-update-title" style="z-index: 99999; background: rgba(4, 7, 15, 0.96);">
         <div class="modal-card text-center mandatory-update-card">
             <div class="mandatory-update-icon">⚡👑</div>
             <h2 class="glow-text" id="mandatory-update-title">UPDATE REQUIRED</h2>
             <p class="modal-sub" id="mandatory-update-desc" style="margin-bottom: 12px;">A newer version of Electro King Chess is required to continue playing.</p>
             <div class="mandatory-version-box">
-                <div><span>Installed:</span> <strong id="mandatory-cur-ver">v2.0.17</strong></div>
-                <div><span>Required:</span> <strong id="mandatory-min-ver">v2.0.17</strong></div>
+                <div><span>Installed:</span> <strong id="mandatory-cur-ver">v2.0.18</strong></div>
+                <div><span>Required:</span> <strong id="mandatory-min-ver">v2.0.18</strong></div>
             </div>
             <button type="button" class="start-btn" id="mandatory-update-action-btn" style="width: 100%; margin-top: 14px;">UPDATE NOW ⚡</button>
+            <button type="button" class="secondary-btn hidden" id="mandatory-update-dismiss-btn" style="width: 100%; margin-top: 10px;">LATER — CONTINUE PLAYING</button>
             <a href="https://play.google.com/store/apps/details?id=com.electroking.chess" target="_blank" rel="noopener noreferrer" id="mandatory-play-link" class="mandatory-secondary-link hidden">Open on Google Play</a>
         </div>
     </div>
@@ -1498,9 +1499,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
-    <script src="firebase-service.js?v=65"></script>
+    <script src="firebase-service.js?v=66"></script>
 
-    <script src="game.js?v=65"></script>
+    <script src="game.js?v=66"></script>
     <script>
         // Service Worker registration for PWA (skip & clean up on localhost dev servers)
         if ('serviceWorker' in navigator) {
